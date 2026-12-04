@@ -23,21 +23,13 @@ jobs:
       run:
         working-directory: cmr2-online
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: x86 (game extension, updater, tests)
-        shell: cmd
-        run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsamd64_x86.bat" || exit /b 1
-          cmake --preset windows-x86 || exit /b 1
-          cmake --build --preset windows-x86 || exit /b 1
-          ctest --preset windows-x86 || exit /b 1
+        shell: pwsh
+        run: ./tools/ci-build.ps1 -Preset windows-x86 -Vcvars vcvarsamd64_x86.bat
       - name: x64 (server, tests)
-        shell: cmd
-        run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
-          cmake --preset windows-x64 || exit /b 1
-          cmake --build --preset windows-x64 || exit /b 1
-          ctest --preset windows-x64 || exit /b 1
+        shell: pwsh
+        run: ./tools/ci-build.ps1 -Preset windows-x64 -Vcvars vcvars64.bat
       - name: Package
         shell: pwsh
         run: |

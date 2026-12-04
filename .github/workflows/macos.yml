@@ -23,14 +23,22 @@ jobs:
       run:
         working-directory: cmr2-online-opencmr2
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Tools
         run: brew install ninja
       - name: Build, test, package
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           [[ "$GITHUB_REF" == refs/tags/v* ]] || VERSION="dev"
-          bash tools/package-macos.sh "$VERSION"
+          # on failure: the lines that matter as annotations (readable without signing in)
+          set +e
+          bash tools/package-macos.sh "$VERSION" 2>&1 | tee build.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" != 0 ]; then
+            grep -E ': error|error:|FAIL|Failed|\*\*\*|CMake Error|not found' build.log | tail -20 |
+              sed -e 's/%/%25/g' -e 's/^/::error::/'
+            exit "$code"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: cmr2online-opencmr2-macos
