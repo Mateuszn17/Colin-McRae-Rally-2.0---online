@@ -87,8 +87,11 @@ int main()
     CoInitialize(nullptr);
     IUnknown *dp = nullptr;
     hr = CoCreateInstance(CLSID_DirectPlay_, nullptr, CLSCTX_INPROC_SERVER, IID_IDirectPlay4A_, (LPVOID *)&dp);
-    if (hr == REGDB_E_CLASSNOTREG) {
-        printf("SKIP DirectPlay is not installed (enable the Windows feature 'DirectPlay')\n");
+    // Not installed, or a disabled Windows feature (E_ACCESSDENIED, e.g. on
+    // GitHub's Windows machines): the probe needs the real DirectPlay.
+    if (hr == REGDB_E_CLASSNOTREG || hr == E_ACCESSDENIED) {
+        printf("SKIP DirectPlay is not available (hr=0x%08lX; enable the Windows feature 'DirectPlay')\n",
+               (unsigned long)hr);
         return 77;
     }
     CHECK(hr == S_OK && dp, "CoCreateInstance(CLSID_DirectPlay, IID_IDirectPlay4A) (hr=0x%08lX)", (unsigned long)hr);
