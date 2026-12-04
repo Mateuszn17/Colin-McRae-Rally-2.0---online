@@ -5,6 +5,8 @@
 //      connections gets everything through the server, each message once;
 //   2. a forged direct datagram (wrong key) is ignored;
 //   3. the direct path stops working -> back through the server, then back again;
+//      a direct path slower than the server is not used; a game that does not
+//      poll for a while (loading) keeps its direct paths;
 //   4. leaving the room closes the direct connection;
 //   5. a server with direct connections off: everything through the server.
 #include "client_session.h"
@@ -266,6 +268,46 @@ int main()
         b.GetLink().SetRawBlocked(false);
         CHECK(WaitUntil({&a, &b, &c}, 15000, [&] { return a.IsDirect(b.ClientId()) && b.IsDirect(a.ClientId()); }),
               "direct again once datagrams pass");
+
+        // 3b. a slow direct path (held back 60 ms each way): the server is faster
+        a.GetLink().SetRawDelay(60);
+        b.GetLink().SetRawDelay(60);
+        t0 = std::chrono::steady_clock::now();
+        bool viaServer = WaitUntil({&a, &b, &c}, 8000, [&] { return !a.IsDirect(b.ClientId()) && !b.IsDirect(a.ClientId()); });
+        ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+        CHECK(viaServer, "direct path 120 ms slower: both use the server after %lld ms", (long long)ms);
+        for (const DirectPaths::PeerInfo &p : a.GetLink().Direct()->Peers())
+            if (p.client == b.ClientId())
+                printf("     A -> B: directly %u ms, through the server %u ms, reachable %d\n", p.directRttMs,
+                       p.serverRttMs, int(p.reachable));
+        TakeCarStates(b, 0);
+        before = b.Direct();
+        SendCarStates(a, pa, 6, 20);
+        PollAll({&a, &b, &c}, 400);
+        int slowCase = TakeCarStates(b, 6);
+        CHECK(slowCase >= 18 && b.Direct().received == before.received,
+              "car states go through the faster server (%d of 20, none directly)", slowCase);
+        WaitUntil({&a, &b, &c}, 1500, [&] { return server.Client(a.ClientId()).fasterViaServer == 1; });
+        CHECK(server.Client(a.ClientId()).fasterViaServer == 1, "server window: A through the server, faster");
+        a.GetLink().SetRawDelay(0);
+        b.GetLink().SetRawDelay(0);
+        t0 = std::chrono::steady_clock::now();
+        CHECK(WaitUntil({&a, &b, &c}, 25000, [&] { return a.IsDirect(b.ClientId()) && b.IsDirect(a.ClientId()); }),
+              "direct is fast again: used again after %lld ms",
+              (long long)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count());
+
+        // 3c. A's game does not look at the network for 12 s (loading a stage):
+        // its network thread keeps the direct path alive.
+        bool stayed = true;
+        auto end = std::chrono::steady_clock::now() + std::chrono::seconds(12);
+        while (std::chrono::steady_clock::now() < end) {
+            b.Poll();
+            c.Poll();
+            stayed &= b.IsDirect(a.ClientId());
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+        a.Poll();
+        CHECK(stayed && a.IsDirect(b.ClientId()), "12 s without polling on A: the direct path stays up");
 
         // 4. B leaves
         b.LeaveRoom();

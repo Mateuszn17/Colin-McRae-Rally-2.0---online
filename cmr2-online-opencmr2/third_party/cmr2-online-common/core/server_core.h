@@ -46,6 +46,7 @@ struct ServerState {
         bool directCapable = false; // asked for direct connections (DirectHello)
         uint32_t roomPeers = 0;   // other machines in its room
         uint32_t directPeers = 0; // ... reached directly (reported by the client)
+        uint32_t fasterViaServer = 0; // ... with a direct path, but the server is faster
         uint32_t rttMs = 0;
         uint32_t lossPercent = 0;
         uint64_t bytesIn = 0, bytesOut = 0; // payload, since connected
@@ -137,8 +138,8 @@ private:
         uint16_t localPort = 0;
         std::vector<uint32_t> localAddresses; // private networks
         struct PeerLink {
-            bool direct = false;
-            uint16_t rttMs = 0;
+            uint8_t mode = 0; // PeerStatus: 1 direct, 2 server faster, 0 server
+            uint16_t directRttMs = 0, serverRttMs = 0;
         };
         std::map<ClientId, PeerLink> peers; // as the client reports them (PeerStatus)
     };

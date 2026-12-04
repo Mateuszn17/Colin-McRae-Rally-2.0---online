@@ -50,7 +50,7 @@ enum class Op : uint8_t {
     JoinVerdict = 11,   // u32 token, u8 accepted   (host of a "host checks" room, answer to JoinCheck)
     DirectHello = 12,   // u16 local port, u8 n, u32 address[n]   (direct connections: see below)
     DataSkip = 13,      // u32 from, u32 to, u8 n, u32 client[n], blob   (Data, but not to these clients)
-    PeerStatus = 14,    // u32 client, u8 direct, u16 rtt ms        (for the server's window)
+    PeerStatus = 14,    // u32 client, u8 mode, u16 direct rtt, u16 rtt through the server   (for the server's window)
 
     // server -> client
     Welcome = 64,       // u16 version, u32 client id
@@ -94,6 +94,10 @@ constexpr uint8_t kRoomHostChecks = 0x01;
 // the server (NAT hole punching), see DirectPacket in client_session.cpp. Once
 // a peer answers, unreliable game data (car states) goes to it directly and the
 // rest to the server with DataSkip; everything reliable stays on the server.
+// A direct path that is clearly slower than the way through the server is not
+// used (core/direct_paths.h). PeerStatus tells the server how a client reaches
+// a peer: mode 1 directly, 2 through the server because it is faster, 0
+// through the server (no direct path).
 // PeerGone ends a pair (a client left the room). Addresses are IPv4 in ENet's
 // form (network byte order), written with U32 like any other number.
 constexpr uint8_t kFeatureDirect = 0x01;

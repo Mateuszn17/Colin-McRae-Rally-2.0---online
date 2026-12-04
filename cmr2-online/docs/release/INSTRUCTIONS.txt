@@ -11,7 +11,8 @@ SERVER (the computer that will be the server)
    connected clients. Another port: "Stop server", type the port, "Start server".
    Only the server has to be reachable from the internet. Car states go straight
    between the players when their routers allow it (players forward no ports);
-   the clients table then shows "direct". Otherwise through the server.
+   the clients table then shows "direct". When that is not possible, or the
+   server is faster, through the server ("via server (faster)").
    Players of one room then learn each other's IP addresses; to turn it off:
    direct=0 in cmr2-server.ini (or [net] direct=0 in a player's cmr2net.ini).
 4. From the internet: on the router forward the UDP port (28700) to this

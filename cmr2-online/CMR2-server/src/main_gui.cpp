@@ -545,6 +545,8 @@ void RefreshList(const ServerState &s)
         else if (c.directPeers)
             link = Tr(L"bezpośrednie: ", L"direct: ") + std::to_wstring(c.directPeers) + Tr(L" z ", L" of ") +
                    std::to_wstring(c.roomPeers);
+        else if (c.roomPeers && c.fasterViaServer)
+            link = Tr(L"przez serwer (szybciej)", L"via server (faster)");
         else if (c.roomPeers)
             link = Tr(L"przez serwer", L"via server");
         SetCell(row, 3, link, false);

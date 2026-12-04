@@ -3,6 +3,7 @@
 // one thread while delivering from another.
 #pragma once
 
+#include "direct_paths.h"
 #include "protocol.h"
 
 #include <memory>
@@ -16,11 +17,11 @@ struct Packet {
     Bytes data;
 };
 
-// A UDP datagram outside the connection to the server, on the same socket:
-// direct connections between clients (ClientSession). IPv4 in ENet's form.
+// Game data that came directly from another client (direct connections,
+// DirectPaths): the sender, already checked, and the body (from player, to
+// player, blob).
 struct RawDatagram {
-    uint32_t address = 0;
-    uint16_t port = 0;
+    uint32_t client = 0;
     Bytes data;
 };
 
@@ -38,17 +39,21 @@ public:
     virtual void Close() = 0;
     virtual std::string Describe() const = 0;
 
-    // Direct connections (optional): datagrams that start with
-    // proto::kDirectMagic arrive through PollRaw instead of the connection.
-    virtual bool RawSupported() const { return false; }
+    // Direct connections (optional): the link's network thread runs the
+    // DirectPaths (probes, keep-alives, round trips); datagrams that start with
+    // proto::kDirectMagic do not reach the connection. Game data from peers
+    // arrives through PollRaw; SendRaw sends a datagram from the same socket.
+    virtual DirectPaths *Direct() { return nullptr; }
     virtual void SendRaw(uint32_t, uint16_t, Bytes &&) {}
     virtual bool PollRaw(RawDatagram &) { return false; }
     // The socket's local port (0 until known) and this computer's addresses in
     // private networks (for players behind the same router).
     virtual uint16_t LocalPort() const { return 0; }
     virtual std::vector<uint32_t> LocalAddresses() const { return {}; }
-    // Tests: drop direct datagrams both ways (as a router that stops passing them).
+    // Tests: drop direct datagrams both ways (as a router that stops passing
+    // them), or hold the outgoing ones back (a slow direct path).
     virtual void SetRawBlocked(bool) {}
+    virtual void SetRawDelay(uint32_t) {}
 };
 
 } // namespace cmr2

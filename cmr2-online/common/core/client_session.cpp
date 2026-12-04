@@ -12,35 +12,10 @@ using namespace proto;
 
 namespace {
 
-// Direct datagrams between clients (on the socket each uses for the server):
-//   "C2OD" u8 kind, u32 from client, u32 to client, u32 key lo, u32 key hi, ...
-//   Probe  u32 nonce          (also the keep-alive; answered with Ack)
-//   Ack    u32 nonce
-//   Data   u32 from player, u32 to player, blob   (unreliable game data)
-// The key comes from the server (PeerAddress) and is shared by the two
-// clients only: anything else is ignored.
-enum DirectKind : uint8_t { kProbe = 1, kAck = 2, kData = 3 };
-constexpr int64_t kProbeFastMs = 100;    // while starting (3 s), then
-constexpr int64_t kProbeSlowMs = 500;    // until 10 s: no answer -> through the server
-constexpr int64_t kGiveUpMs = 10000;
-constexpr int64_t kRetryMs = 30000;      // and a new attempt later
-constexpr int64_t kKeepAliveMs = 1000;   // while direct (keeps the routers' mappings open)
-constexpr int64_t kLostMs = 8000;        // silent that long -> through the server again
-constexpr uint32_t kMaxDatagramsPerSecond = 500;
-
 int64_t NowMs()
 {
     using namespace std::chrono;
     return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
-}
-
-std::string AddressText(uint32_t address, uint16_t port)
-{
-    uint8_t o[4];
-    memcpy(o, &address, 4);
-    char b[32];
-    snprintf(b, sizeof(b), "%u.%u.%u.%u:%u", o[0], o[1], o[2], o[3], port);
-    return b;
 }
 
 } // namespace
@@ -114,7 +89,7 @@ void ClientSession::Poll()
         Handle(packet);
     RawDatagram datagram;
     while (m_link->PollRaw(datagram))
-        HandleRaw(datagram);
+        HandleDirectData(datagram);
     DirectTick();
     if (!m_lost && m_welcomed && m_link->Lost()) {
         m_lost = true;
@@ -135,7 +110,10 @@ void ClientSession::ResetRoom()
     m_players.clear();
     m_localPlayers.clear();
     m_owner.clear();
-    m_peers.clear();
+    if (!m_reports.empty())
+        if (DirectPaths *paths = m_link->Direct())
+            paths->Clear();
+    m_reports.clear();
 }
 
 const Player *ClientSession::FindPlayer(uint32_t id) const
@@ -165,7 +143,8 @@ void ClientSession::Handle(const Packet &packet)
         m_directOffered = m_welcomed && r.Ok() && (features & kFeatureDirect);
         if (m_waitOp == Op::Hello)
             m_answered = true;
-        if (m_directOffered && m_directWanted && m_link->RawSupported()) {
+        if (m_directOffered && m_directWanted && m_link->Direct()) {
+            m_link->Direct()->SetSelf(m_clientId);
             std::vector<uint32_t> local = m_link->LocalAddresses();
             if (local.size() > kMaxDirectAddresses)
                 local.resize(kMaxDirectAddresses);
@@ -348,12 +327,9 @@ void ClientSession::Handle(const Packet &packet)
         break;
     case Op::PeerGone: {
         uint32_t client = r.U32();
-        auto it = m_peers.find(client);
-        if (r.Ok() && it != m_peers.end()) {
-            if (it->second.direct)
-                DirectLog("client " + std::to_string(client) + " left: direct connection closed");
-            m_peers.erase(it);
-        }
+        if (r.Ok() && m_reports.erase(client))
+            if (DirectPaths *paths = m_link->Direct())
+                paths->RemovePeer(client);
         break;
     }
     case Op::RoomLost: {
@@ -538,7 +514,8 @@ void ClientSession::SendData(uint32_t from, uint32_t to, bool guaranteed, const 
 {
     if (!m_inRoom || size > kMaxGameMessage)
         return;
-    if (!guaranteed && !m_peers.empty()) {
+    DirectPaths *paths = m_link->Direct();
+    if (!guaranteed && paths && !m_reports.empty()) {
         // Unreliable data (car states): straight to the machines reached
         // directly, through the server to the others.
         std::vector<uint32_t> direct, relay;
@@ -551,8 +528,7 @@ void ClientSession::SendData(uint32_t from, uint32_t to, bool guaranteed, const 
                 unknown = true;
                 continue;
             }
-            auto peer = m_peers.find(owner);
-            std::vector<uint32_t> &list = peer != m_peers.end() && peer->second.direct ? direct : relay;
+            std::vector<uint32_t> &list = paths->Uses(owner) ? direct : relay;
             if (std::find(list.begin(), list.end(), owner) == list.end())
                 list.push_back(owner);
         }
@@ -561,10 +537,17 @@ void ClientSession::SendData(uint32_t from, uint32_t to, bool guaranteed, const 
             body.U32(from);
             body.U32(to);
             body.Blob(data, size);
-            for (uint32_t client : direct) {
-                const Peer &peer = m_peers[client];
-                SendDirect(client, peer, peer.path, kData, &body);
-                ++m_directStats.sent;
+            for (auto it = direct.begin(); it != direct.end();) {
+                DirectPaths::Candidate path;
+                Bytes datagram;
+                if (paths->Route(*it, body.Out().data(), body.Out().size(), path, datagram)) {
+                    m_link->SendRaw(path.address, path.port, std::move(datagram));
+                    ++m_directStats.sent;
+                    ++it;
+                } else { // changed its mind meanwhile
+                    relay.push_back(*it);
+                    it = direct.erase(it);
+                }
             }
             // Everyone reached directly: the server still gets a car state
             // (0x0B) once a second, for nobody, so that its window shows
@@ -605,15 +588,17 @@ uint32_t ClientSession::OwnerOf(uint32_t player) const
 
 bool ClientSession::IsDirect(uint32_t client) const
 {
-    auto it = m_peers.find(client);
-    return it != m_peers.end() && it->second.direct;
+    DirectPaths *paths = m_link->Direct();
+    return paths && m_reports.count(client) && paths->Uses(client);
 }
 
 size_t ClientSession::DirectPeers() const
 {
+    DirectPaths *paths = m_link->Direct();
     size_t n = 0;
-    for (const auto &entry : m_peers)
-        n += entry.second.direct;
+    if (paths)
+        for (const DirectPaths::PeerInfo &p : paths->Peers())
+            n += p.use;
     return n;
 }
 
@@ -626,186 +611,75 @@ void ClientSession::DirectLog(const std::string &text)
 void ClientSession::HandlePeerAddress(Reader &r)
 {
     uint32_t client = r.U32();
-    Peer peer;
-    peer.keyLo = r.U32();
-    peer.keyHi = r.U32();
+    uint32_t keyLo = r.U32();
+    uint32_t keyHi = r.U32();
     uint8_t n = r.U8();
+    std::vector<DirectPaths::Candidate> candidates;
     for (uint8_t i = 0; i < n && r.Ok() && i <= kMaxDirectAddresses; ++i) {
-        Candidate c;
+        DirectPaths::Candidate c;
         c.address = r.U32();
         c.port = r.U16();
         if (c.address && c.port)
-            peer.candidates.push_back(c);
+            candidates.push_back(c);
     }
-    if (!r.Ok() || !m_inRoom || !m_directWanted || client == m_clientId || peer.candidates.empty())
+    DirectPaths *paths = m_link->Direct();
+    if (!r.Ok() || !paths || !m_inRoom || !m_directWanted || client == m_clientId || candidates.empty())
         return;
-    int64_t now = NowMs();
-    peer.since = now;
-    peer.nextProbe = now;
-    m_peers[client] = peer;
+    paths->AddPeer(client, keyLo, keyHi, candidates, NowMs());
+    m_reports[client] = Report();
 }
 
-void ClientSession::SendDirect(uint32_t client, const Peer &peer, const Candidate &to, uint8_t kind,
-                               const Writer *body)
+// Game data a peer sent directly (DirectPaths checked the key and the sender).
+void ClientSession::HandleDirectData(const RawDatagram &d)
 {
-    Writer w;
-    w.Raw(kDirectMagic, sizeof(kDirectMagic));
-    w.U8(kind);
-    w.U32(m_clientId);
-    w.U32(client);
-    w.U32(peer.keyLo);
-    w.U32(peer.keyHi);
-    if (body) {
-        Bytes &b = const_cast<Writer *>(body)->Out();
-        w.Raw(b.data(), b.size());
-    }
-    m_link->SendRaw(to.address, to.port, std::move(w.Out()));
+    if (!m_inRoom || !m_reports.count(d.client))
+        return;
+    Reader r(d.data.data(), d.data.size());
+    Event e;
+    e.type = Event::Data;
+    e.from = r.U32();
+    e.to = r.U32();
+    e.data = r.Blob(kMaxGameMessage);
+    e.guaranteed = false;
+    // Only its own players may speak, and only to ours.
+    if (!r.Ok() || OwnerOf(e.from) != d.client || IsLocalPlayer(e.from) || (e.to && !IsLocalPlayer(e.to)))
+        return;
+    ++m_directStats.received;
+    m_events.push_back(std::move(e));
 }
 
-void ClientSession::Report(uint32_t client, Peer &peer, int64_t now)
-{
-    peer.reported = true;
-    peer.reportedDirect = peer.direct;
-    peer.lastReport = now;
-    Writer w;
-    w.U8(uint8_t(Op::PeerStatus));
-    w.U32(client);
-    w.U8(peer.direct ? 1 : 0);
-    w.U16(peer.rttMs);
-    Send(kReliable, w);
-}
-
-void ClientSession::HandleRaw(const RawDatagram &d)
-{
-    if (d.data.size() < sizeof(kDirectMagic) + 17 || !m_inRoom)
-        return;
-    Reader r(d.data.data() + sizeof(kDirectMagic), d.data.size() - sizeof(kDirectMagic));
-    uint8_t kind = r.U8();
-    uint32_t from = r.U32();
-    uint32_t to = r.U32();
-    uint32_t keyLo = r.U32();
-    uint32_t keyHi = r.U32();
-    auto it = m_peers.find(from);
-    if (!r.Ok() || to != m_clientId || it == m_peers.end())
-        return;
-    Peer &p = it->second;
-    if (p.keyLo != keyLo || p.keyHi != keyHi)
-        return;
-    int64_t now = NowMs();
-    if (now - p.windowStart >= 1000) {
-        p.windowStart = now;
-        p.windowCount = 0;
-    }
-    if (++p.windowCount > kMaxDatagramsPerSecond)
-        return;
-    p.lastHeard = now;
-    Candidate source;
-    source.address = d.address;
-    source.port = d.port;
-    switch (kind) {
-    case kProbe: {
-        uint32_t nonce = r.U32();
-        if (!r.Ok())
-            return;
-        Writer body;
-        body.U32(nonce);
-        SendDirect(from, p, source, kAck, &body);
-        break;
-    }
-    case kAck: {
-        uint32_t nonce = r.U32();
-        if (!r.Ok() || nonce == 0 || nonce != p.nonce)
-            return;
-        p.rttMs = uint16_t(std::min<int64_t>(now - p.probeSent, 65535));
-        p.path = source;
-        if (!p.direct) {
-            p.direct = true;
-            p.gaveUp = false;
-            DirectLog("direct connection to client " + std::to_string(from) + " via " +
-                      AddressText(source.address, source.port) + " (round trip " + std::to_string(p.rttMs) +
-                      " ms)");
-            Report(from, p, now);
-        }
-        break;
-    }
-    case kData: {
-        Event e;
-        e.type = Event::Data;
-        e.from = r.U32();
-        e.to = r.U32();
-        e.data = r.Blob(kMaxGameMessage);
-        e.guaranteed = false;
-        // Only its own players may speak, to us.
-        if (!r.Ok() || OwnerOf(e.from) != from || IsLocalPlayer(e.from) || (e.to && !IsLocalPlayer(e.to)))
-            return;
-        ++m_directStats.received;
-        m_events.push_back(std::move(e));
-        break;
-    }
-    default:
-        break;
-    }
-}
-
+// Tells the server how each peer is reached (its window) and passes on the
+// DirectPaths log.
 void ClientSession::DirectTick()
 {
-    if (m_peers.empty() || m_lost)
+    DirectPaths *paths = m_link->Direct();
+    if (!paths || m_lost)
+        return;
+    for (const std::string &line : paths->TakeLog())
+        DirectLog(line);
+    if (m_reports.empty() || !m_inRoom)
         return;
     int64_t now = NowMs();
-    for (auto &entry : m_peers) {
-        uint32_t client = entry.first;
-        Peer &p = entry.second;
-        if (p.direct) {
-            if (now - p.lastHeard > kLostMs) {
-                p.direct = false;
-                p.since = now;
-                p.nextProbe = now;
-                DirectLog("direct connection to client " + std::to_string(client) +
-                          " lost: game data through the server");
-                Report(client, p, now);
-                continue;
-            }
-            if (now >= p.nextProbe) {
-                p.nonce = m_nextNonce++;
-                p.probeSent = now;
-                Writer body;
-                body.U32(p.nonce);
-                SendDirect(client, p, p.path, kProbe, &body);
-                p.nextProbe = now + kKeepAliveMs;
-            }
-            if (now - p.lastReport >= 5000)
-                Report(client, p, now);
+    for (const DirectPaths::PeerInfo &p : paths->Peers()) {
+        auto it = m_reports.find(p.client);
+        if (it == m_reports.end())
             continue;
-        }
-        if (p.gaveUp) {
-            if (now < p.retryAt)
-                continue;
-            p.gaveUp = false;
-            p.since = now;
-            p.nextProbe = now;
-        }
-        int64_t phase = now - p.since;
-        if (phase > kGiveUpMs) {
-            p.gaveUp = true;
-            p.retryAt = now + kRetryMs;
-            if (!p.reported) {
-                DirectLog("no direct connection to client " + std::to_string(client) +
-                          " (routers do not let it through): game data through the server");
-                Report(client, p, now);
-            }
+        // 1 = directly, 2 = a direct path, but the server is faster, 0 = the server
+        int mode = p.use ? 1 : p.reachable ? 2 : 0;
+        bool settled = p.reachable || p.gaveUp;
+        if (!settled && it->second.mode < 0)
+            continue; // still trying: nothing to tell yet
+        if (mode == it->second.mode && now - it->second.last < 5000)
             continue;
-        }
-        if (now >= p.nextProbe) {
-            p.nonce = m_nextNonce++;
-            if (!p.nonce)
-                p.nonce = m_nextNonce++;
-            p.probeSent = now;
-            Writer body;
-            body.U32(p.nonce);
-            for (const Candidate &c : p.candidates)
-                SendDirect(client, p, c, kProbe, &body);
-            p.nextProbe = now + (phase < 3000 ? kProbeFastMs : kProbeSlowMs);
-        }
+        it->second.mode = mode;
+        it->second.last = now;
+        Writer w;
+        w.U8(uint8_t(Op::PeerStatus));
+        w.U32(p.client);
+        w.U8(uint8_t(mode));
+        w.U16(p.directRttMs);
+        w.U16(p.serverRttMs);
+        Send(kReliable, w);
     }
 }
 

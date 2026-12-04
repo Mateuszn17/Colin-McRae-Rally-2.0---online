@@ -19,7 +19,8 @@ między graczami pokoju; stany aut idą prosto między graczami, gdy ich routery
   hasłem tak/nie, liczbą graczy, stanem (czeka na graczy / zamknięty dla nowych / odcinek w
   toku) i graczami (z gospodarzem).
 - **Podłączeni klienci (razem: N)** — „Połączenie”: bezpośrednie (stany aut prosto do wszystkich
-  graczy pokoju), „bezpośrednie: 1 z 2”, „przez serwer” albo „—” (poza pokojem). Dalej: id, nick (znany od pierwszego wejścia do gry), gdzie jest, rodzaj
+  graczy pokoju), „bezpośrednie: 1 z 2”, „przez serwer (szybciej)” (droga bezpośrednia jest, ale wolniejsza
+  albo zawodniejsza od serwera), „przez serwer” albo „—” (poza pokojem). Dalej: id, nick (znany od pierwszego wejścia do gry), gdzie jest, rodzaj
   połączenia, ping, straty pakietów, ruch, czas połączenia, adres.
 - **Dziennik** — to samo trafia do `cmr2-server.log` obok programu (menu ikony → „Otwórz folder
   serwera”).

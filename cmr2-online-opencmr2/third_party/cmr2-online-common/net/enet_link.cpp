@@ -179,13 +179,11 @@ public:
 
     std::string Describe() const override { return m_describe.empty() ? m_address : m_describe; }
 
-    bool RawSupported() const override { return true; }
+    DirectPaths *Direct() override { return &m_direct; }
 
     void SendRaw(uint32_t address, uint16_t port, Bytes &&data) override
     {
-        std::lock_guard<std::mutex> lock(m_lock);
-        if (m_rawOut.size() < 1024)
-            m_rawOut.push_back(RawDatagram{address, port, std::move(data)});
+        QueueRaw(address, port, std::move(data));
     }
 
     bool PollRaw(RawDatagram &out) override
@@ -201,24 +199,82 @@ public:
     uint16_t LocalPort() const override { return m_localPort; }
     std::vector<uint32_t> LocalAddresses() const override { return PrivateIPv4Addresses(); }
     void SetRawBlocked(bool blocked) override { m_rawBlocked = blocked; }
+    void SetRawDelay(uint32_t ms) override { m_rawDelayMs = ms; }
 
 private:
+    struct OutDatagram {
+        uint32_t address = 0;
+        uint16_t port = 0;
+        Bytes data;
+        int64_t due = 0;
+    };
+
+    static int64_t NowMs()
+    {
+        using namespace std::chrono;
+        return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+    }
+
+    void QueueRaw(uint32_t address, uint16_t port, Bytes &&data)
+    {
+        std::lock_guard<std::mutex> lock(m_lock);
+        if (m_rawOut.size() < 1024)
+            m_rawOut.push_back(OutDatagram{address, port, std::move(data), NowMs() + int64_t(m_rawDelayMs)});
+    }
+
+    // Network thread: sends a datagram now (or holds it back in tests).
+    void SendRawNow(uint32_t address, uint16_t port, Bytes &&data)
+    {
+        if (m_rawBlocked)
+            return;
+        if (m_rawDelayMs) {
+            QueueRaw(address, port, std::move(data));
+            return;
+        }
+        ENetAddress to = {};
+        to.host = address;
+        to.port = port;
+        ENetBuffer buffer;
+        buffer.data = data.data();
+        buffer.dataLength = data.size();
+        enet_socket_send(m_host->socket, &to, &buffer, 1);
+    }
+
+    // The connection to the server as the direct paths compare with it.
+    DirectPaths::ServerLink Server() const
+    {
+        DirectPaths::ServerLink link;
+        if (m_peer && m_connected) {
+            link.rttMs = uint16_t(std::min<enet_uint32>(m_peer->roundTripTime, 65535));
+            link.lossPercent = uint8_t(uint64_t(m_peer->packetLoss) * 100 / ENET_PEER_PACKET_LOSS_SCALE);
+        }
+        return link;
+    }
+
+    DirectPaths::SendFn Sender()
+    {
+        return [this](uint32_t address, uint16_t port, Bytes &&data) { SendRawNow(address, port, std::move(data)); };
+    }
+
     // Called by ENet for every datagram it receives (in this link's thread):
-    // direct datagrams are taken out before ENet sees them.
+    // direct datagrams are taken out before ENet sees them; probes are
+    // answered right here, game data goes to the session.
     static int Intercept(ENetHost *host, ENetEvent *)
     {
         EnetLink *self = t_link;
         if (!self || host->receivedDataLength < sizeof(proto::kDirectMagic) ||
             memcmp(host->receivedData, proto::kDirectMagic, sizeof(proto::kDirectMagic)) != 0)
             return 0;
-        if (!self->m_rawBlocked && host->receivedDataLength <= 2 * proto::kMaxGameMessage) {
-            RawDatagram d;
-            d.address = host->receivedAddress.host;
-            d.port = host->receivedAddress.port;
-            d.data.assign(host->receivedData, host->receivedData + host->receivedDataLength);
+        if (self->m_rawBlocked || host->receivedDataLength > 2 * proto::kMaxGameMessage)
+            return 1;
+        uint32_t from = 0;
+        Bytes body;
+        if (self->m_direct.OnDatagram(host->receivedData, host->receivedDataLength, host->receivedAddress.host,
+                                      host->receivedAddress.port, NowMs(), self->Server(), self->Sender(), from,
+                                      body)) {
             std::lock_guard<std::mutex> lock(self->m_lock);
             if (self->m_rawIn.size() < 1024)
-                self->m_rawIn.push_back(std::move(d));
+                self->m_rawIn.push_back(RawDatagram{from, std::move(body)});
         }
         return 1;
     }
@@ -226,13 +282,18 @@ private:
     void Flush()
     {
         std::deque<Packet> out;
-        std::deque<RawDatagram> raw;
+        std::deque<OutDatagram> raw;
+        int64_t now = NowMs();
         {
             std::lock_guard<std::mutex> lock(m_lock);
             out.swap(m_out);
-            raw.swap(m_rawOut);
+            // datagrams that are due (all of them, unless a test holds them back)
+            while (!m_rawOut.empty() && m_rawOut.front().due <= now) {
+                raw.push_back(std::move(m_rawOut.front()));
+                m_rawOut.pop_front();
+            }
         }
-        for (RawDatagram &d : raw) {
+        for (OutDatagram &d : raw) {
             if (m_rawBlocked)
                 continue;
             ENetAddress to = {};
@@ -287,6 +348,7 @@ private:
                         m_localPort = local.port;
                 }
                 Flush();
+                m_direct.Tick(NowMs(), Server(), Sender());
             }
             ENetEvent event;
             int r = enet_host_service(m_host, &event, 2);
@@ -329,8 +391,10 @@ private:
     std::mutex m_lock;
     std::deque<Packet> m_out;
     std::deque<Packet> m_in;
-    std::deque<RawDatagram> m_rawOut;
+    std::deque<OutDatagram> m_rawOut;
     std::deque<RawDatagram> m_rawIn;
+    DirectPaths m_direct;
+    std::atomic<uint32_t> m_rawDelayMs{0};
     std::atomic<uint16_t> m_localPort{0};
     std::atomic<bool> m_rawBlocked{false};
 };

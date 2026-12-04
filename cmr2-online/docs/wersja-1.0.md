@@ -33,22 +33,35 @@ pozwalają:
 - gry wysyłają do siebie sondy z gniazda, którego używają do serwera (NAT hole punching) — gracze
   nie przekierowują żadnych portów; po odpowiedzi stany aut idą bezpośrednio, reszta (czat,
   międzyczasy, ustawienia, gracze, gospodarz) dalej przez serwer;
-- brak odpowiedzi przez 10 s (np. podwójny NAT operatora) albo cisza przez 8 s w trakcie gry —
+- **wybór szybszej drogi:** bezpośrednia droga nie zawsze jest krótsza (operatorzy graczy mogą
+  wymieniać ruch daleko, a serwer stać w dobrze podłączonym miejscu). Co sekundę sonda mierzy
+  ping drogi bezpośredniej i jej straty, a każda strona dokłada do sond swój ping i straty do
+  serwera, więc obie wiedzą, ile trwa droga przez serwer (ping A + ping B). Droga bezpośrednia
+  wyraźnie wolniejsza (o ponad 5 ms) albo z wyraźnie większymi stratami (o ponad 10 punktów
+  procentowych) jest odstawiana; wraca, gdy znowu nie jest wolniejsza i 5 sond z rzędu dostało
+  odpowiedź;
+- sondy, odpowiedzi i pomiary robi **wątek sieciowy** (`common/core/direct_paths.*`), nie wątek
+  gry: ping nie zawiera czasu klatki gry, a połączenie trzyma się także wtedy, gdy gra przez
+  dłuższą chwilę nie zagląda do sieci (ładowanie odcinka);
+- brak odpowiedzi przez 10 s (np. podwójny NAT operatora) albo cisza przez 8 s —
   wszystko przez serwer, jak wcześniej; nowa próba po 30 s;
 - pakiety bez właściwego klucza są odrzucane, dane przechodzą przez ten sam filtr wiadomości gry,
   limit 500 datagramów/s od gracza;
 - gracze w pokoju poznają wtedy nawzajem swoje adresy IP; wyłączenie: `direct=0` w
   `cmr2-server.ini` (cały serwer), `[net] direct=0` w `cmr2net.ini` (gracz), `[bridge] direct=0`
   (mostek OpenCMR2);
-- okno serwera: kolumna „Połączenie” (bezpośrednie / bezpośrednie: 1 z 2 / przez serwer);
+- okno serwera: kolumna „Połączenie” (bezpośrednie / bezpośrednie: 1 z 2 / przez serwer
+  (szybciej) / przez serwer); dziennik serwera: zmiany z pingami obu dróg;
 - zgodność: protokół 1 z dodatkami na końcu wiadomości i nowymi komunikatami (`DirectHello`,
   `PeerAddress`, `PeerGone`, `DataSkip`, `PeerStatus`); gdy któraś strona ich nie zna, wszystko idzie
   przez serwer.
 
 Sprawdzone: test `direct` (prawdziwe ENet na 127.0.0.1: połączenie w kilka ms, gracz bez połączeń
 bezpośrednich dostaje wszystko przez serwer, każdą wiadomość raz, podrobiony pakiet odrzucony,
-zerwanie ścieżki → serwer → znowu bezpośrednio, wyjście z pokoju, serwer z `direct=0`) i trzy
-prawdziwe gry OpenCMR2 przez mostki: 99% stanów aut bezpośrednio. Nie sprawdzone: prawdziwe routery
+zerwanie ścieżki → serwer → znowu bezpośrednio, droga bezpośrednia sztucznie wolniejsza o 120 ms →
+serwer po ~1 s i z powrotem, gdy znów szybka, 12 s bez odpytywania przez grę → połączenie zostaje,
+wyjście z pokoju, serwer z `direct=0`) i trzy prawdziwe gry OpenCMR2 przez mostki: stany aut w
+całości bezpośrednio, ping mierzony 0–1 ms (wcześniej, w wątku gry, 25–57 ms). Nie sprawdzone: prawdziwe routery
 domowe i NAT operatorów (zależy od sprzętu; przy porażce działa jak wcześniej, przez serwer).
 
 **Aktualizator** ([CMR2-multiplayer-extension/README.md](../CMR2-multiplayer-extension/README.md)):

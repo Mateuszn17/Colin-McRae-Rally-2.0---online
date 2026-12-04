@@ -11,7 +11,8 @@ SERWER (komputer, który będzie serwerem)
    Inny port: "Zatrzymaj serwer", wpisz port, "Uruchom serwer".
    Tylko serwer musi być osiągalny z internetu. Stany aut idą prosto między
    graczami, gdy ich routery na to pozwalają (gracze nie przekierowują portów);
-   w tabeli klientów: "bezpośrednie". Gdy się nie da - przez serwer.
+   w tabeli klientów: "bezpośrednie". Gdy się nie da albo serwer jest szybszy -
+   przez serwer ("przez serwer (szybciej)").
    Gracze w jednym pokoju poznają wtedy nawzajem swoje adresy IP; wyłączenie:
    direct=0 w cmr2-server.ini (albo [net] direct=0 w cmr2net.ini gracza).
 4. Z internetu: na routerze przekieruj port UDP (28700) na adres tego komputera

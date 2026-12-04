@@ -110,8 +110,10 @@ void ServerCore::Describe(ServerState &out) const
                     continue;
                 ++c.roomPeers;
                 auto link = entry.second.peers.find(m);
-                if (link != entry.second.peers.end() && link->second.direct)
+                if (link != entry.second.peers.end() && link->second.mode == 1)
                     ++c.directPeers;
+                if (link != entry.second.peers.end() && link->second.mode == 2)
+                    ++c.fasterViaServer;
             }
         }
         c.relayed = c.directPeers < c.roomPeers;
@@ -756,17 +758,26 @@ void ServerCore::IntroducePeers(ClientId id, const Room &room)
 void ServerCore::HandlePeerStatus(ClientId id, Client &c, Reader &r)
 {
     ClientId peer = r.U32();
-    bool direct = r.U8() != 0;
-    uint16_t rtt = r.U16();
-    if (!r.Ok() || peer == id)
+    uint8_t mode = r.U8();
+    uint16_t directRtt = r.U16();
+    uint16_t serverRtt = r.Ok() && !r.AtEnd() ? r.U16() : 0;
+    if (!r.Ok() || peer == id || mode > 2)
         return;
     const Room *room = FindRoom(c.room);
     if (!room || std::find(room->members.begin(), room->members.end(), peer) == room->members.end())
         return;
     auto old = c.peers.find(peer);
-    if (old == c.peers.end() || old->second.direct != direct)
-        Log("client %u -> client %u: %s", id, peer, direct ? "direct connection" : "through the server");
-    c.peers[peer] = {direct, rtt};
+    if (old == c.peers.end() || old->second.mode != mode) {
+        if (mode == 1)
+            Log("client %u -> client %u: direct connection (%u ms; through the server %u ms)", id, peer,
+                unsigned(directRtt), unsigned(serverRtt));
+        else if (mode == 2)
+            Log("client %u -> client %u: through the server, better than directly (%u ms; directly %u ms)", id, peer,
+                unsigned(serverRtt), unsigned(directRtt));
+        else
+            Log("client %u -> client %u: through the server (no direct connection)", id, peer);
+    }
+    c.peers[peer] = {mode, directRtt, serverRtt};
 }
 
 void ServerCore::AddDemoRoom(const std::string &name, const std::string &password, const Guid &application)

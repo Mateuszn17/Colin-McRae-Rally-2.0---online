@@ -114,34 +114,10 @@ private:
     void Send(proto::Channel channel, Writer &w);
     void ResetRoom();
 
-    // direct connections
-    struct Candidate {
-        uint32_t address = 0;
-        uint16_t port = 0;
-    };
-    struct Peer {
-        uint32_t keyLo = 0, keyHi = 0;
-        std::vector<Candidate> candidates;
-        bool direct = false;   // it answered our probes: game data goes to `path`
-        Candidate path;
-        int64_t since = 0;     // probing (re)started
-        int64_t nextProbe = 0;
-        int64_t lastHeard = 0; // last valid datagram from it
-        uint32_t nonce = 0;    // of our last probe
-        int64_t probeSent = 0;
-        uint16_t rttMs = 0;
-        bool gaveUp = false;
-        int64_t retryAt = 0;
-        bool reported = false, reportedDirect = false;
-        int64_t lastReport = 0;
-        int64_t windowStart = 0; // flood protection
-        uint32_t windowCount = 0;
-    };
+    // direct connections (the link's DirectPaths does the network part)
     void HandlePeerAddress(Reader &r);
-    void HandleRaw(const RawDatagram &d);
+    void HandleDirectData(const RawDatagram &d);
     void DirectTick();
-    void SendDirect(uint32_t client, const Peer &peer, const Candidate &to, uint8_t kind, const Writer *body);
-    void Report(uint32_t client, Peer &peer, int64_t now);
     void DirectLog(const std::string &text);
     uint32_t OwnerOf(uint32_t player) const;
 
@@ -154,11 +130,16 @@ private:
 
     bool m_directWanted = true;
     bool m_directOffered = false; // the server introduces players (Welcome)
-    std::map<uint32_t, Peer> m_peers;     // by client id
+    // Peers the server introduced (client id) and what the server was told
+    // about each: -1 nothing yet, else the PeerStatus mode.
+    struct Report {
+        int mode = -1;
+        int64_t last = 0;
+    };
+    std::map<uint32_t, Report> m_reports;
     std::map<uint32_t, uint32_t> m_owner; // player -> client id
     DirectStats m_directStats;
     std::function<void(const std::string &)> m_log;
-    uint32_t m_nextNonce = 1;
     int64_t m_lastCarStateToServer = 0;
 
     std::vector<proto::SessionDesc> m_rooms;

@@ -4,6 +4,7 @@ add_library(cmr2_core STATIC
     protocol.cpp
     game_messages.cpp
     server_core.cpp
+    direct_paths.cpp
     client_session.cpp
     local_link.cpp
 )
