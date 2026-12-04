@@ -5,9 +5,12 @@
 Writes CMR2-server/res/server.ico and CMR2-multiplayer-extension/updater/res/updater.ico:
 a rounded square with a checkered rally flag; blue for the server, orange with a
 down arrow for the updater. Sizes 16, 24, 32, 48, 64, 256 (32-bit BMP entries).
+Also the PNG pictures of the README (../docs/images): those two, red for the
+project, teal with a two-way arrow for the OpenCMR2 bridge (macOS).
 """
 import os
 import struct
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SS = 4  # supersampling per axis
@@ -21,7 +24,8 @@ def inside_rounded(x, y, r):
 
 
 def shade(x, y, bg, arrow):
-    """Colour (r,g,b,a) of point (x,y) in [0,1]^2, y down."""
+    """Colour (r,g,b,a) of point (x,y) in [0,1]^2, y down. arrow: False / True
+    (down arrow) / 'both' (two-way arrow: the bridge)."""
     if not inside_rounded(x, y, 0.2):
         return (0, 0, 0, 0)
     # subtle vertical gradient
@@ -42,6 +46,16 @@ def shade(x, y, bg, arrow):
             v = (y - fy0) / (fy1 - fy0)
             cell = (int(u * 4) + int(v * 3)) % 2
             return (250, 250, 250, 255) if cell == 0 else (25, 25, 30, 255)
+    if arrow == 'both':
+        # two-way horizontal arrow at the bottom
+        cy = 0.74
+        if 0.42 <= x <= 0.84 and abs(y - cy) <= 0.035:
+            return (255, 255, 255, 255)
+        for tip, inward in ((0.32, 1), (0.94, -1)):
+            d = (x - tip) * inward
+            if 0 <= d <= 0.14 and abs(y - cy) <= 0.11 * d / 0.14:
+                return (255, 255, 255, 255)
+        return base + (255,)
     if arrow:
         # down arrow at bottom right
         ax, ay = 0.66, 0.60
@@ -105,5 +119,30 @@ def write_ico(path, bg, arrow):
     print(path, len(out), 'bytes')
 
 
-write_ico(os.path.join(ROOT, 'CMR2-server', 'res', 'server.ico'), (30, 90, 170), False)
-write_ico(os.path.join(ROOT, 'CMR2-multiplayer-extension', 'updater', 'res', 'updater.ico'), (215, 110, 20), True)
+def write_png(path, size, bg, arrow):
+    px = render(size, bg, arrow)
+    raw = bytearray()
+    for row in px:
+        raw.append(0)  # no filter
+        for (r, g, b, a) in row:
+            raw += bytes((int(r), int(g), int(b), int(round(a))))
+
+    def chunk(kind, data):
+        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    out = bytes([0x89]) + b'PNG' + bytes([13, 10, 26, 10]) + chunk(b'IHDR', struct.pack('>IIBBBBB', size, size, 8, 6, 0, 0, 0))
+    out += chunk(b'IDAT', zlib.compress(bytes(raw), 9)) + chunk(b'IEND', b'')
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'wb') as f:
+        f.write(out)
+    print(path, len(out), 'bytes')
+
+
+SERVER, UPDATER, PROJECT, BRIDGE = (30, 90, 170), (215, 110, 20), (190, 35, 45), (20, 140, 125)
+write_ico(os.path.join(ROOT, 'CMR2-server', 'res', 'server.ico'), SERVER, False)
+write_ico(os.path.join(ROOT, 'CMR2-multiplayer-extension', 'updater', 'res', 'updater.ico'), UPDATER, True)
+IMAGES = os.path.join(os.path.dirname(ROOT), 'docs', 'images')
+write_png(os.path.join(IMAGES, 'logo.png'), 128, PROJECT, False)
+write_png(os.path.join(IMAGES, 'server.png'), 96, SERVER, False)
+write_png(os.path.join(IMAGES, 'updater.png'), 96, UPDATER, True)
+write_png(os.path.join(IMAGES, 'bridge.png'), 96, BRIDGE, 'both')

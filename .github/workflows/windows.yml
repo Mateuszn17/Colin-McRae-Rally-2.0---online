@@ -1,7 +1,9 @@
 # Windows part (cmr2-online): builds the server (x64) and the game extension with
 # the updater (x86, like CMR2.exe), runs all tests and makes the package
 # cmr2online-<version>.zip. Download of the run: Actions -> the run -> Artifacts;
-# with a tag v1.0, v1.0.1, ... it is also attached to the GitHub release of that tag.
+# with a tag v1.0, v1.0.1, ... it is attached to the GitHub release of that tag as
+# CMR2-Online-Windows.zip (always the same name: the README links to
+# releases/latest/download/CMR2-Online-Windows.zip).
 name: Windows (original game, server)
 
 on:
@@ -35,12 +37,13 @@ jobs:
         run: |
           $version = if ("$env:GITHUB_REF" -like "refs/tags/v*") { "$env:GITHUB_REF_NAME".Substring(1) } else { "dev" }
           ./tools/package-windows.ps1 -Version $version
+          Copy-Item "dist/cmr2online-$version.zip" dist/CMR2-Online-Windows.zip
       - uses: actions/upload-artifact@v4
         with:
           name: cmr2online-windows
-          path: cmr2-online/dist/*.zip
+          path: cmr2-online/dist/cmr2online-*.zip
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: cmr2-online/dist/*.zip
+          files: cmr2-online/dist/CMR2-Online-Windows.zip

@@ -1,7 +1,8 @@
 # macOS part (cmr2-online-opencmr2): builds the bridge on GitHub's Macs (universal:
 # Apple silicon + Intel), runs its tests (bridge, installer) and makes the package.
 # The package is a download of the run (Actions -> the run -> Artifacts); with a
-# tag v1.0, v1.0.1, ... it is also attached to the GitHub release of that tag.
+# tag v1.0, v1.0.1, ... it is attached to the GitHub release of that tag as
+# CMR2-Online-macOS-OpenCMR2.zip (always the same name, linked from the README).
 name: macOS (OpenCMR2)
 
 on:
@@ -39,12 +40,13 @@ jobs:
               sed -e 's/%/%25/g' -e 's/^/::error::/'
             exit "$code"
           fi
+          cp "dist/cmr2online-opencmr2-macos-$VERSION.zip" dist/CMR2-Online-macOS-OpenCMR2.zip
       - uses: actions/upload-artifact@v4
         with:
           name: cmr2online-opencmr2-macos
-          path: cmr2-online-opencmr2/dist/*.zip
+          path: cmr2-online-opencmr2/dist/cmr2online-opencmr2-macos-*.zip
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: cmr2-online-opencmr2/dist/*.zip
+          files: cmr2-online-opencmr2/dist/CMR2-Online-macOS-OpenCMR2.zip
