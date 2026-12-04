@@ -1,4 +1,4 @@
-# CMR2 Server
+﻿# CMR2 Server
 
 Serwer CMR2 Online: jeden proces, **jeden port UDP** (domyślnie **28700**), wiele pokojów.
 Gry łączą się z nim przez rozszerzenie z `CMR2-multiplayer-extension`; cały ruch gry idzie
@@ -8,15 +8,19 @@ przez serwer (serwer przekazuje dane między graczami pokoju).
 
 - **Port UDP** — pole u góry. „Zatrzymaj serwer” → wpisz inny port → „Uruchom serwer”; port
   zapisuje się w `cmr2-server.ini`.
-- **Informacje**: adresy, które wpisują gracze; liczba klientów (w grach / w poczekalni), pokoi
-  (w tym z odcinkiem w toku) i graczy; **obciążenie sieci** (kB/s i pakiety/s w obie strony,
-  razem od startu); rodzaj połączeń gier (na razie zawsze „przez serwer”).
+- **Stan** obok przycisku: port i czas działania (zielona kropka) albo „zatrzymany”.
+- **Adresy w sieci lokalnej** (te wpisują gracze z sieci lokalnej) i **ochrona** (zablokowane
+  adresy, rozłączeni za nadużycia).
+- **Obciążenie sieci** — tabelka: dane i pakiety na sekundę oraz razem od uruchomienia, odbiór i
+  wysyłka w stałych kolumnach.
+- Teksty, które się zmieniają, okno rysuje samo w pamięci i podmienia w całości — nie migają.
 - **Pokoje i poczekalnia** — drzewo: poczekalnia (połączeni, poza grą) i każdy pokój z nazwą,
   hasłem tak/nie, liczbą graczy, stanem (czeka na graczy / zamknięty dla nowych / odcinek w
   toku) i graczami (z gospodarzem).
-- **Podłączeni klienci** — id, nick (znany od pierwszego wejścia do gry), gdzie jest, rodzaj
+- **Podłączeni klienci (razem: N)** — id, nick (znany od pierwszego wejścia do gry), gdzie jest, rodzaj
   połączenia, ping, straty pakietów, ruch, czas połączenia, adres.
-- **Dziennik** — to samo co w `cmr2-server.log` obok programu.
+- **Dziennik** — to samo trafia do `cmr2-server.log` obok programu (menu ikony → „Otwórz folder
+  serwera”).
 - **Zamknięcie okna (X)** chowa je do zasobnika; serwer działa dalej. Ikona w zasobniku:
   klik — pokaż okno; prawy przycisk — „Uruchamiaj razem z Windows”, ustawienia, folder z logiem,
   „Zakończ serwer”.

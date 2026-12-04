@@ -6,8 +6,11 @@ SERVER (the computer that will be the server)
 1. Copy the "server" folder anywhere, e.g. C:\CMR2Online.
 2. Run cmr2-server.exe. When Windows asks about the firewall, allow it (private
    network, and public too if the server should be reachable from the internet).
-3. The window shows the port (default UDP 28700) and the addresses players type.
-   Another port: "Stop server", type the port, "Start server".
+3. The window shows the port (default UDP 28700), the local network addresses
+   (players on your network type these), the network load, the rooms and the
+   connected clients. Another port: "Stop server", type the port, "Start server".
+   All game traffic goes through the server (it relays the data between the
+   players of a room), so only the server has to be reachable from the internet.
 4. From the internet: on the router forward the UDP port (28700) to this
    computer's local address; players type the router's public address (or a
    domain name). Firewall rule by hand (PowerShell as administrator):

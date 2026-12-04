@@ -1,10 +1,12 @@
 // cmr2-server.exe: the CMR2 Online server with a small window.
 //
 // The server runs in its own thread (ServerRunner); the window shows a copy of
-// its state once a second: clients (id, nickname, address, ping, traffic),
-// rooms with their players, the waiting room and the network load. Closing the
-// window hides it to the notification area; the server keeps running until
-// "Exit server" in the tray menu.
+// its state once a second: the server's addresses and protection counters, the
+// network load (a small table), rooms with their players and the waiting room,
+// and the clients (id, nickname, ping, traffic). Texts that change are drawn by
+// the window itself into a bitmap and replaced in one go (no erase-then-draw
+// flicker of plain STATIC controls). Closing the window hides it to the
+// notification area; the server keeps running until "Exit server" in the tray menu.
 //
 // Window language: Polish or English (field at the top right), default from the
 // Windows display language, remembered in cmr2-server.ini ([ui] language=).
@@ -39,6 +41,8 @@ enum : int {
     IDC_LIST,
     IDC_LOG,
     IDC_LANG,
+    IDC_LOAD,
+    IDC_LABEL = 150, // owner-drawn texts: IDC_LABEL + Label
     IDM_SHOW = 200,
     IDM_AUTOSTART,
     IDM_FOLDER,
@@ -52,14 +56,19 @@ const wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const wchar_t kRunValue[] = L"CMR2 Online Server";
 const int kColumns = 10;
 
+// Owner-drawn texts (see DrawLabel).
+enum Label { kState, kInfo, kTreeLabel, kListLabel, kLogLabel, kLabels };
+
 using Clock = std::chrono::steady_clock;
 
 struct App {
     HINSTANCE inst = nullptr;
     HWND wnd = nullptr;
-    HWND portLabel = nullptr, port = nullptr, start = nullptr, state = nullptr, lang = nullptr, info = nullptr;
-    HWND treeLabel = nullptr, tree = nullptr, listLabel = nullptr, list = nullptr, logLabel = nullptr, log = nullptr;
-    HFONT font = nullptr;
+    HWND portLabel = nullptr, port = nullptr, start = nullptr, lang = nullptr;
+    HWND tree = nullptr, list = nullptr, load = nullptr, log = nullptr;
+    HWND label[kLabels] = {};
+    std::wstring labelText[kLabels];
+    HFONT font = nullptr, bold = nullptr;
     UINT dpi = 96;
     HICON bigIcon = nullptr, smallIcon = nullptr;
     NOTIFYICONDATAW tray = {};
@@ -290,13 +299,23 @@ void TrayMenu()
 
 // ---- server start / stop ----
 
+// A text of the window: redrawn only when it changes, without erasing first.
+void SetLabel(Label which, const std::wstring &text)
+{
+    if (g.labelText[which] == text)
+        return;
+    g.labelText[which] = text;
+    if (g.label[which]) // (a null window would mean: every window)
+        InvalidateRect(g.label[which], nullptr, FALSE);
+}
+
 void UpdateControls()
 {
     SetWindowTextW(g.start, g.running ? Tr(L"Zatrzymaj serwer", L"Stop server") : Tr(L"Uruchom serwer", L"Start server"));
     SendMessageW(g.port, EM_SETREADONLY, g.running, 0);
     if (!g.running)
-        SetWindowTextW(g.state, Tr(L"○  Serwer zatrzymany. Wpisz port i kliknij „Uruchom serwer”.",
-                                   L"○  Server stopped. Enter a port and click “Start server”."));
+        SetLabel(kState, Tr(L"Serwer zatrzymany. Wpisz port i kliknij „Uruchom serwer”.",
+                            L"Server stopped. Enter a port and click “Start server”."));
 }
 
 bool StartServer()
@@ -332,7 +351,6 @@ bool StartServer()
     for (const std::string &ip : g.addresses)
         AddLog("  this computer: " + ip + "  -> players type: " + ip +
                (g.settings.port == kDefaultServerPort ? "" : ":" + port));
-    AddLog("from the internet: open UDP port " + port + " on the router and give players its public address");
     UpdateControls();
     UpdateTrayTip(nullptr);
     return true;
@@ -343,7 +361,7 @@ void StopServer()
     g.runner.Stop();
     g.running = false;
     g.last = ServerState();
-    g.treeSignature.clear();
+    g.treeSignature = L"\x1"; // differs from the empty tree: the next refresh clears it
     UpdateControls();
     UpdateTrayTip(nullptr);
 }
@@ -529,72 +547,53 @@ void RefreshList(const ServerState &s)
         SetCell(row, 9, Widen(c.address, CP_UTF8), false);
     }
     g.listRows = clients.size();
+    SetLabel(kListLabel, Tr(L"Podłączeni klienci (razem: ", L"Connected clients (total: ") +
+                             std::to_wstring(clients.size()) + L")");
     if (rebuild) {
         SendMessageW(g.list, WM_SETREDRAW, TRUE, 0);
         InvalidateRect(g.list, nullptr, TRUE);
     }
 }
 
+void SetLoadCell(int row, int col, const std::wstring &text)
+{
+    wchar_t old[128] = {};
+    ListView_GetItemText(g.load, row, col, old, 128);
+    if (text != old)
+        ListView_SetItemText(g.load, row, col, const_cast<wchar_t *>(text.c_str()));
+}
+
 void RefreshInfo(const ServerState &s)
 {
     if (!g.running) {
-        SetWindowTextW(g.info, L"");
+        SetLabel(kInfo, L"");
+        for (int row = 0; row < 3; ++row)
+            for (int col = 1; col < 3; ++col)
+                SetLoadCell(row, col, L"—");
         return;
     }
     uint64_t up = uint64_t(std::chrono::duration_cast<std::chrono::seconds>(Clock::now() - g.startedAt).count());
-    SetWindowTextW(g.state, (Tr(L"●  Serwer działa na porcie UDP ", L"●  Server running on UDP port ") +
-                             std::to_wstring(g.settings.port) + Tr(L" od ", L" for ") + Duration(up))
-                                .c_str());
+    SetLabel(kState, Tr(L"Serwer działa na porcie UDP ", L"Server running on UDP port ") +
+                         std::to_wstring(g.settings.port) + Tr(L"  ·  od ", L"  ·  for ") + Duration(up));
 
-    size_t inRooms = 0, players = 0, racing = 0;
-    for (const ServerState::Client &c : s.clients)
-        inRooms += c.room != 0;
-    for (const ServerState::Room &r : s.rooms) {
-        players += r.players.size();
-        racing += r.racing;
-    }
     std::wstring lan;
     for (const std::string &ip : g.addresses)
-        lan += (lan.empty() ? L"" : L", ") + Widen(ip, CP_UTF8) + PortSuffix();
+        lan += (lan.empty() ? L"" : L",  ") + Widen(ip, CP_UTF8) + PortSuffix();
     if (lan.empty())
         lan = Tr(L"(brak)", L"(none)");
-    std::wstring port = std::to_wstring(g.settings.port);
+    SetLabel(kInfo, (g.settings.bind.empty() ? Tr(L"Adresy w sieci lokalnej:  ", L"Local network addresses:  ")
+                                             : Tr(L"Adres (bind w ini):  ", L"Address (bind in ini):  ")) +
+                        lan + L"\n" + Tr(L"Ochrona:  zablokowane adresy ", L"Protection:  blocked addresses ") +
+                        std::to_wstring(s.blockedAddresses) +
+                        Tr(L",  rozłączeni za nadużycia ", L",  dropped for abuse ") +
+                        std::to_wstring(s.droppedClients));
 
-    std::wstring text;
-    text += (g.settings.bind.empty() ? Tr(L"Adres w sieci lokalnej: ", L"Local network address: ")
-                                     : Tr(L"Adres (tylko ten, bind w ini): ", L"Address (only this one, bind in ini): ")) +
-            lan + Tr(L".   Z internetu: publiczny adres routera", L".   From the internet: the router's public address") +
-            PortSuffix() + Tr(L" (przekieruj port UDP ", L" (forward UDP port ") + port +
-            Tr(L" na ten komputer).\r\n", L" to this computer).\r\n");
-    text += Tr(L"Klienci: ", L"Clients: ") + std::to_wstring(s.clients.size()) + Tr(L"   (w grach: ", L"   (in games: ") +
-            std::to_wstring(inRooms) + Tr(L", w poczekalni: ", L", in the waiting room: ") +
-            std::to_wstring(s.clients.size() - inRooms) + Tr(L")      Pokoje: ", L")      Rooms: ") +
-            std::to_wstring(s.rooms.size()) + Tr(L"   (odcinek w toku: ", L"   (stage in progress: ") +
-            std::to_wstring(racing) + Tr(L")      Gracze: ", L")      Players: ") + std::to_wstring(players) +
-            Tr(L"      Ochrona: zablokowane adresy ", L"      Protection: blocked addresses ") +
-            std::to_wstring(s.blockedAddresses) + Tr(L", rozłączeni za nadużycia ", L", dropped for abuse ") +
-            std::to_wstring(s.droppedClients) + L"\r\n";
-    text += Tr(L"Obciążenie sieci: odbiór ", L"Network load: in ") + Size(g.inRate) +
-            Tr(L"/s, wysyłka ", L"/s, out ") + Size(g.outRate) + Tr(L"/s   (pakiety: ", L"/s   (packets: ") +
-            Num(g.inPackets, 0) + Tr(L"/s odebrane, ", L"/s received, ") + Num(g.outPackets, 0) +
-            Tr(L"/s wysłane)      Razem: odebrano ", L"/s sent)      Total: received ") + Size(double(s.udpBytesIn)) +
-            Tr(L", wysłano ", L", sent ") + Size(double(s.udpBytesOut)) + L"\r\n";
-    size_t direct = 0;
-    for (const ServerState::Client &c : s.clients)
-        direct += !c.relayed;
-    text += Tr(L"Połączenia gier: ", L"Game connections: ");
-    if (direct)
-        text += std::to_wstring(direct) + Tr(L" bezpośrednich, ", L" direct, ") +
-                std::to_wstring(s.clients.size() - direct) + Tr(L" przez serwer", L" via the server");
-    else
-        text += Tr(L"wszystkie przez serwer — serwer przekazuje dane między graczami "
-                   L"(połączeń bezpośrednich między graczami nie ma)",
-                   L"all via the server — the server relays the data between players "
-                   L"(there are no direct connections between players)");
-    wchar_t old[2048] = {};
-    GetWindowTextW(g.info, old, 2048);
-    if (text != old)
-        SetWindowTextW(g.info, text.c_str());
+    SetLoadCell(0, 1, Size(g.inRate) + L"/s");
+    SetLoadCell(0, 2, Size(g.outRate) + L"/s");
+    SetLoadCell(1, 1, Num(g.inPackets, 0) + L"/s");
+    SetLoadCell(1, 2, Num(g.outPackets, 0) + L"/s");
+    SetLoadCell(2, 1, Size(double(s.udpBytesIn)));
+    SetLoadCell(2, 2, Size(double(s.udpBytesOut)));
 }
 
 void Refresh()
@@ -634,13 +633,20 @@ void ApplyFont()
     if (!SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0, g.dpi))
         SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0);
     HFONT font = CreateFontIndirectW(&ncm.lfMessageFont);
-    HWND controls[] = {g.portLabel, g.port,      g.start, g.state,    g.lang, g.info, g.treeLabel,
-                       g.tree,      g.listLabel, g.list,  g.logLabel, g.log};
+    LOGFONTW boldFont = ncm.lfMessageFont;
+    boldFont.lfWeight = FW_SEMIBOLD;
+    HFONT bold = CreateFontIndirectW(&boldFont);
+    HWND controls[] = {g.portLabel, g.port, g.start, g.lang, g.tree, g.list, g.load, g.log};
     for (HWND c : controls)
         SendMessageW(c, WM_SETFONT, (WPARAM)font, TRUE);
     if (g.font)
         DeleteObject(g.font);
+    if (g.bold)
+        DeleteObject(g.bold);
     g.font = font;
+    g.bold = bold;
+    for (HWND l : g.label)
+        InvalidateRect(l, nullptr, FALSE);
 }
 
 void SetColumns()
@@ -673,6 +679,39 @@ void SetColumns()
         else
             ListView_SetColumn(g.list, i, &col);
     }
+
+    // Network load: fixed columns, numbers aligned right, so nothing moves around.
+    const Column load[3] = {
+        {Tr(L"Obciążenie sieci", L"Network load"), 175},
+        {Tr(L"Odbiór", L"Received"), 105},
+        {Tr(L"Wysyłka", L"Sent"), 105},
+    };
+    bool createLoad = ListView_GetColumnWidth(g.load, 0) == 0;
+    for (int i = 0; i < 3; ++i) {
+        LVCOLUMNW col = {};
+        col.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM | LVCF_FMT;
+        col.fmt = i == 0 ? LVCFMT_LEFT : LVCFMT_RIGHT;
+        col.pszText = const_cast<wchar_t *>(load[i].name);
+        col.cx = S(load[i].width);
+        col.iSubItem = i;
+        if (createLoad)
+            ListView_InsertColumn(g.load, i, &col);
+        else
+            ListView_SetColumn(g.load, i, &col);
+    }
+    const wchar_t *rows[3] = {Tr(L"Dane na sekundę", L"Data per second"),
+                              Tr(L"Pakiety na sekundę", L"Packets per second"),
+                              Tr(L"Razem od uruchomienia", L"Total since start")};
+    for (int r = 0; r < 3; ++r) {
+        if (ListView_GetItemCount(g.load) <= r) {
+            LVITEMW item = {};
+            item.mask = LVIF_TEXT;
+            item.iItem = r;
+            item.pszText = const_cast<wchar_t *>(L"");
+            ListView_InsertItem(g.load, &item);
+        }
+        ListView_SetItemText(g.load, r, 0, const_cast<wchar_t *>(rows[r]));
+    }
 }
 
 // Texts of the fixed controls (called again when the language changes).
@@ -680,14 +719,24 @@ void ApplyTexts()
 {
     SetWindowTextW(g.wnd, Title());
     SetWindowTextW(g.portLabel, Tr(L"Port UDP:", L"UDP port:"));
-    SetWindowTextW(g.treeLabel, Tr(L"Pokoje i poczekalnia", L"Rooms and waiting room"));
-    SetWindowTextW(g.listLabel, Tr(L"Podłączeni klienci (gry)", L"Connected clients (games)"));
-    SetWindowTextW(g.logLabel, Tr(L"Dziennik (także w pliku cmr2-server.log obok programu)",
-                                  L"Log (also in cmr2-server.log next to the program)"));
+    SetLabel(kTreeLabel, Tr(L"Pokoje i poczekalnia", L"Rooms and waiting room"));
+    SetLabel(kListLabel, Tr(L"Podłączeni klienci (razem: 0)", L"Connected clients (total: 0)"));
+    SetLabel(kLogLabel, Tr(L"Dziennik", L"Log"));
     SetColumns();
     UpdateControls();
     g.treeSignature.clear();
     g.listRows = size_t(-1); // rebuild the rows
+}
+
+// Height of the network load table: header and three rows.
+int LoadHeight()
+{
+    RECT header = {}, item = {};
+    GetWindowRect(ListView_GetHeader(g.load), &header);
+    if (!ListView_GetItemRect(g.load, 0, &item, LVIR_BOUNDS) || item.bottom <= item.top)
+        item.bottom = item.top + S(22);
+    return (header.bottom - header.top) + 3 * (item.bottom - item.top) +
+           2 * GetSystemMetricsForDpi(SM_CYEDGE, g.dpi);
 }
 
 void Layout()
@@ -701,23 +750,76 @@ void Layout()
     MoveWindow(g.portLabel, m, y + S(5), S(62), S(20), TRUE);
     MoveWindow(g.port, m + S(64), y, S(70), row, TRUE);
     MoveWindow(g.start, m + S(142), y, S(150), row, TRUE);
-    MoveWindow(g.state, m + S(306), y + S(5), W - m - langW - S(10) - (m + S(306)), S(20), TRUE);
+    MoveWindow(g.label[kState], m + S(306), y, W - m - langW - S(10) - (m + S(306)), row, TRUE);
     MoveWindow(g.lang, W - m - langW, y, langW, S(200), TRUE);
     y += row + S(10);
-    int infoH = S(72);
-    MoveWindow(g.info, m, y, W - 2 * m, infoH, TRUE);
-    y += infoH + S(6);
+
+    // Server information on the left, the network load table on the right.
+    int loadW = S(175 + 105 + 105) + 2 * GetSystemMetricsForDpi(SM_CXEDGE, g.dpi) + S(2);
+    int loadH = LoadHeight();
+    MoveWindow(g.label[kInfo], m, y, W - 3 * m - loadW, loadH, TRUE);
+    MoveWindow(g.load, W - m - loadW, y, loadW, loadH, TRUE);
+    y += loadH + S(10);
+
     int logH = std::max(S(80), (H - y) / 4);
-    int labelH = S(20);
+    int labelH = S(22);
     int midBottom = H - m - logH - labelH - S(6);
     int leftW = (W - 3 * m) * 36 / 100;
-    MoveWindow(g.treeLabel, m, y, leftW, labelH, TRUE);
-    MoveWindow(g.listLabel, 2 * m + leftW, y, W - leftW - 3 * m, labelH, TRUE);
+    MoveWindow(g.label[kTreeLabel], m, y, leftW, labelH, TRUE);
+    MoveWindow(g.label[kListLabel], 2 * m + leftW, y, W - leftW - 3 * m, labelH, TRUE);
     y += labelH;
     MoveWindow(g.tree, m, y, leftW, std::max(S(40), midBottom - y), TRUE);
     MoveWindow(g.list, 2 * m + leftW, y, W - leftW - 3 * m, std::max(S(40), midBottom - y), TRUE);
-    MoveWindow(g.logLabel, m, midBottom + S(6), W - 2 * m, labelH, TRUE);
+    MoveWindow(g.label[kLogLabel], m, midBottom + S(6), W - 2 * m, labelH, TRUE);
     MoveWindow(g.log, m, midBottom + S(6) + labelH, W - 2 * m, logH, TRUE);
+}
+
+// Draws an owner-drawn text into a bitmap and copies it at once: no flicker.
+void DrawLabel(const DRAWITEMSTRUCT *d)
+{
+    int which = int(d->CtlID) - IDC_LABEL;
+    if (which < 0 || which >= kLabels)
+        return;
+    RECT r = d->rcItem;
+    int w = r.right - r.left, h = r.bottom - r.top;
+    if (w <= 0 || h <= 0)
+        return;
+    HDC mem = CreateCompatibleDC(d->hDC);
+    HBITMAP bmp = CreateCompatibleBitmap(d->hDC, w, h);
+    HGDIOBJ oldBmp = SelectObject(mem, bmp);
+    RECT box = {0, 0, w, h};
+    FillRect(mem, &box, GetSysColorBrush(COLOR_BTNFACE));
+    SetBkMode(mem, TRANSPARENT);
+    const std::wstring &text = g.labelText[which];
+    bool section = which == kTreeLabel || which == kListLabel || which == kLogLabel;
+    HGDIOBJ oldFont = SelectObject(mem, section ? g.bold : g.font);
+    SetTextColor(mem, GetSysColor(COLOR_WINDOWTEXT));
+    if (which == kState) {
+        // a coloured dot: green while running, grey when stopped
+        SIZE dot = {};
+        GetTextExtentPoint32W(mem, L"●", 1, &dot);
+        RECT dr = box;
+        SetTextColor(mem, g.running ? RGB(0x1a, 0x9e, 0x3a) : GetSysColor(COLOR_GRAYTEXT));
+        DrawTextW(mem, L"●", 1, &dr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        SetTextColor(mem, GetSysColor(COLOR_WINDOWTEXT));
+        RECT tr = box;
+        tr.left += dot.cx + S(6);
+        DrawTextW(mem, text.c_str(), int(text.size()), &tr,
+                  DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+    } else if (which == kInfo) {
+        RECT tr = box;
+        tr.top += S(4);
+        DrawTextW(mem, text.c_str(), int(text.size()), &tr, DT_LEFT | DT_TOP | DT_WORDBREAK | DT_NOPREFIX);
+    } else {
+        RECT tr = box;
+        DrawTextW(mem, text.c_str(), int(text.size()), &tr,
+                  DT_LEFT | DT_BOTTOM | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+    }
+    BitBlt(d->hDC, r.left, r.top, w, h, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, oldFont);
+    SelectObject(mem, oldBmp);
+    DeleteObject(bmp);
+    DeleteDC(mem);
 }
 
 HWND Child(const wchar_t *cls, const wchar_t *text, DWORD style, int id = 0, DWORD exStyle = 0)
@@ -732,21 +834,20 @@ void CreateControls()
     g.port = Child(L"EDIT", L"", ES_NUMBER | ES_LEFT | WS_TABSTOP, IDC_PORT, WS_EX_CLIENTEDGE);
     SendMessageW(g.port, EM_LIMITTEXT, 5, 0);
     g.start = Child(L"BUTTON", L"", BS_PUSHBUTTON | WS_TABSTOP, IDC_START);
-    g.state = Child(L"STATIC", L"", SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS);
+    for (int i = 0; i < kLabels; ++i)
+        g.label[i] = Child(L"STATIC", L"", SS_OWNERDRAW, IDC_LABEL + i);
     g.lang = Child(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL, IDC_LANG);
     SendMessageW(g.lang, CB_ADDSTRING, 0, (LPARAM)L"Polski");
     SendMessageW(g.lang, CB_ADDSTRING, 0, (LPARAM)L"English");
     SendMessageW(g.lang, CB_SETCURSEL, CurrentLang() == Lang::Polish ? 0 : 1, 0);
-    g.info = Child(L"STATIC", L"", SS_LEFT | SS_NOPREFIX);
-    g.treeLabel = Child(L"STATIC", L"", SS_LEFT);
+    g.load = Child(WC_LISTVIEWW, L"", LVS_REPORT | LVS_NOSORTHEADER | LVS_SINGLESEL, IDC_LOAD, WS_EX_CLIENTEDGE);
+    ListView_SetExtendedListViewStyle(g.load, LVS_EX_DOUBLEBUFFER | LVS_EX_GRIDLINES);
     g.tree = Child(WC_TREEVIEWW, L"", TVS_HASLINES | TVS_HASBUTTONS | TVS_LINESATROOT | TVS_SHOWSELALWAYS | WS_TABSTOP,
                    IDC_TREE, WS_EX_CLIENTEDGE);
     TreeView_SetExtendedStyle(g.tree, TVS_EX_DOUBLEBUFFER, TVS_EX_DOUBLEBUFFER);
-    g.listLabel = Child(L"STATIC", L"", SS_LEFT);
     g.list = Child(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SHOWSELALWAYS | LVS_SINGLESEL | WS_TABSTOP, IDC_LIST,
                    WS_EX_CLIENTEDGE);
     ListView_SetExtendedListViewStyle(g.list, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_GRIDLINES);
-    g.logLabel = Child(L"STATIC", L"", SS_LEFT);
     g.log = Child(L"EDIT", L"", ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP, IDC_LOG,
                   WS_EX_CLIENTEDGE);
     SendMessageW(g.log, EM_LIMITTEXT, 0, 0);
@@ -806,11 +907,18 @@ LRESULT CALLBACK WndProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp)
         g.dpi = HIWORD(wp);
         ApplyFont();
         SetColumns();
+        Layout();
         auto r = reinterpret_cast<RECT *>(lp);
         SetWindowPos(wnd, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top,
                      SWP_NOZORDER | SWP_NOACTIVATE);
         return 0;
     }
+    case WM_DRAWITEM:
+        if (wp >= IDC_LABEL && wp < IDC_LABEL + kLabels) {
+            DrawLabel(reinterpret_cast<const DRAWITEMSTRUCT *>(lp));
+            return TRUE;
+        }
+        break;
     case WM_CTLCOLORSTATIC:
         if ((HWND)lp == g.log) { // read-only edit: keep the white background
             SetBkColor((HDC)wp, GetSysColor(COLOR_WINDOW));
@@ -943,7 +1051,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int show)
     wc.lpszClassName = kClass;
     RegisterClassExW(&wc);
 
-    HWND wnd = CreateWindowExW(0, kClass, Title(), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 10, 10, nullptr,
+    HWND wnd = CreateWindowExW(0, kClass, Title(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 10, 10, nullptr,
                                nullptr, inst, nullptr);
     if (!wnd)
         return 1;

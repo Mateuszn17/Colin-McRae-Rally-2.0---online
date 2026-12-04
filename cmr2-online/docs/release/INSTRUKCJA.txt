@@ -6,8 +6,11 @@ SERWER (komputer, który będzie serwerem)
 1. Skopiuj folder "server" w dowolne miejsce, np. C:\CMR2Online.
 2. Uruchom cmr2-server.exe. Gdy Windows zapyta o zaporę - zezwól (sieć prywatna,
    a jeśli serwer ma być widoczny z internetu - także publiczna).
-3. W oknie widać port (domyślnie UDP 28700) i adresy, które wpisują gracze.
+3. W oknie widać port (domyślnie UDP 28700), adresy w sieci lokalnej (te wpisują
+   gracze z Twojej sieci), obciążenie sieci, pokoje i podłączonych klientów.
    Inny port: "Zatrzymaj serwer", wpisz port, "Uruchom serwer".
+   Cały ruch gier idzie przez serwer (serwer przekazuje dane między graczami
+   pokoju), więc tylko serwer musi być osiągalny z internetu.
 4. Z internetu: na routerze przekieruj port UDP (28700) na adres tego komputera
    w sieci lokalnej; gracze wpisują publiczny adres routera (albo nazwę domeny).
    Reguła zapory ręcznie (PowerShell jako administrator):
