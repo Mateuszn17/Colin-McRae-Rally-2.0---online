@@ -36,6 +36,9 @@ const char *OpName(Op op)
     case Op::SetSessionDesc: return "SetSessionDesc";
     case Op::Data: return "Data";
     case Op::JoinVerdict: return "JoinVerdict";
+    case Op::DirectHello: return "DirectHello";
+    case Op::DataSkip: return "DataSkip";
+    case Op::PeerStatus: return "PeerStatus";
     case Op::Welcome: return "Welcome";
     case Op::Rooms: return "Rooms";
     case Op::RoomCreated: return "RoomCreated";
@@ -51,6 +54,8 @@ const char *OpName(Op op)
     case Op::RoomLost: return "RoomLost";
     case Op::JoinCheck: return "JoinCheck";
     case Op::MemberLeft: return "MemberLeft";
+    case Op::PeerAddress: return "PeerAddress";
+    case Op::PeerGone: return "PeerGone";
     }
     return "?";
 }

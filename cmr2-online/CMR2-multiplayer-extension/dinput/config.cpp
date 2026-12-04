@@ -58,6 +58,7 @@ void Config_Load()
     c.demoRoomName = ReadString(ini, "test", "demo_room_name", c.demoRoomName);
     c.demoRoomPassword = ReadString(ini, "test", "demo_room_password", c.demoRoomPassword);
     c.logLevel = ReadInt(ini, "log", "level", 1);
+    c.directConnections = ReadInt(ini, "net", "direct", 1) != 0;
     int timeout = ReadInt(ini, "server", "timeout_ms", int(c.timeoutMs));
     c.timeoutMs = timeout < 500 ? 500u : unsigned(timeout);
     if (c.connectionName.empty())
@@ -69,6 +70,7 @@ void Config_Load()
     Log_Write("config: server=%s, ask_address=%d, connection_name=\"%s\", show_original_connections=%d, demo_room=%d, log level=%d",
               c.serverAddress.c_str(), c.askAddress ? 1 : 0, c.connectionName.c_str(), c.showOriginalConnections ? 1 : 0, c.demoRoom ? 1 : 0,
               c.logLevel);
+    Log_Write("config: direct connections=%d", c.directConnections ? 1 : 0);
     Log_Write("config: language=%s -> %s", language.empty() ? "(Windows)" : language.c_str(),
               cmr2::LangCode(cmr2::CurrentLang()));
 }

@@ -77,7 +77,8 @@ int main(int argc, char **argv)
     }
     std::string port = std::to_string(s.port);
     Log("listening on UDP port " + port + (s.bind.empty() ? "" : ", address " + s.bind) + "; up to " +
-        std::to_string(s.config.maxClients) + " clients, " + std::to_string(s.config.maxRooms) + " rooms");
+        std::to_string(s.config.maxClients) + " clients, " + std::to_string(s.config.maxRooms) + " rooms; direct connections between players " +
+        (s.config.directConnections ? "on" : "off"));
     for (const std::string &ip : cmr2::LocalAddresses())
         Log("  this computer: " + ip + "  -> players type: " + ip +
             (s.port == cmr2::kDefaultServerPort ? "" : ":" + port));

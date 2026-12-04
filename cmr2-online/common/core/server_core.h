@@ -25,6 +25,10 @@ struct ServerConfig {
     uint32_t passwordWindowMs = 60000;
     uint32_t maxBadGameMessages = 20;   // messages the filter refused -> dropped
     uint32_t joinCheckTimeoutMs = 5000; // "host checks" room: the host must answer within this
+    // Introduce the players of a room to each other for direct connections
+    // (car states without the detour through the server). They then learn each
+    // other's IP addresses; false = everything through the server.
+    bool directConnections = true;
 };
 
 // What the server is doing, for its window (cmr2-server.exe). ServerCore fills
@@ -38,7 +42,10 @@ struct ServerState {
         std::string nick;                 // last nickname used (known after its first game)
         // network (transport)
         std::string address;
-        bool relayed = true; // game traffic goes through the server (the only mode so far)
+        bool relayed = true;      // some game traffic of this client still goes through the server
+        bool directCapable = false; // asked for direct connections (DirectHello)
+        uint32_t roomPeers = 0;   // other machines in its room
+        uint32_t directPeers = 0; // ... reached directly (reported by the client)
         uint32_t rttMs = 0;
         uint32_t lossPercent = 0;
         uint64_t bytesIn = 0, bytesOut = 0; // payload, since connected
@@ -84,7 +91,9 @@ public:
     ServerCore(SendFn send, LogFn log, ServerConfig config = ServerConfig());
 
     // false = refused (server full); the transport should drop the connection.
-    bool OnConnect(ClientId client);
+    // address / port: as the transport sees the client (ENet's form: IPv4 in
+    // network byte order); 0 = unknown, then no direct connections for it.
+    bool OnConnect(ClientId client, uint32_t address = 0, uint16_t port = 0);
     void OnDisconnect(ClientId client);
     void OnPacket(ClientId client, proto::Channel channel, const uint8_t *data, size_t size);
 
@@ -121,6 +130,17 @@ private:
         int64_t wrongPasswordSince = 0;
         uint32_t badGameMessages = 0;
         uint32_t pendingJoin = 0; // token of a join the room's host is checking
+        // direct connections
+        uint32_t address = 0; // as the transport sees it
+        uint16_t port = 0;
+        bool direct = false;  // sent DirectHello
+        uint16_t localPort = 0;
+        std::vector<uint32_t> localAddresses; // private networks
+        struct PeerLink {
+            bool direct = false;
+            uint16_t rttMs = 0;
+        };
+        std::map<ClientId, PeerLink> peers; // as the client reports them (PeerStatus)
     };
     struct PlayerRec {
         proto::Player player;
@@ -153,7 +173,11 @@ private:
     void HandleDestroyPlayer(ClientId id, Room &room, Reader &r);
     void HandleSetPlayerData(ClientId id, Room &room, Reader &r);
     void HandleSetSessionDesc(ClientId id, Room &room, Reader &r);
-    void HandleData(ClientId id, Room &room, proto::Channel channel, Reader &r);
+    void HandleData(ClientId id, Room &room, proto::Channel channel, Reader &r, bool withSkip);
+    void HandleDirectHello(ClientId id, Client &c, Reader &r);
+    void HandlePeerStatus(ClientId id, Client &c, Reader &r);
+    void IntroducePeers(ClientId id, const Room &room);
+    void PutPeerAddress(Writer &w, ClientId about, const Client &of, const Client &to, uint32_t keyLo, uint32_t keyHi);
     void HandleJoinVerdict(ClientId id, Reader &r);
     void Admit(ClientId id, Client &c, Room &room);
     void CancelJoin(uint32_t token, proto::Reason reason);

@@ -9,6 +9,8 @@
 //   [bridge] port = 28710        ; the game's [net] peers points here
 //            game_port = 28620   ; the game's [net] port
 //            verbose = 1         ; also log the game's connections and the traffic
+//            direct = 0          ; everything through the server (default 1: car states
+//                                ; straight to the other players when the routers allow it)
 // Ctrl+C / SIGTERM stops it.
 #include "bridge.h"
 #include "enet_link.h"
@@ -158,6 +160,7 @@ int main(int argc, char **argv)
     c.port = Port(port.empty() ? ini["bridge.port"] : port, 28710);
     c.gamePort = Port(gamePort.empty() ? ini["bridge.game_port"] : gamePort, 28620);
     c.verbose = verbose || ini["bridge.verbose"] == "1";
+    c.direct = ini["bridge.direct"] != "0";
     c.log = Log;
     if (logPath.empty())
         logPath = ExeDir() + "cmr2online-bridge.log";

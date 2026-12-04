@@ -346,7 +346,8 @@ bool StartServer()
     std::string port = std::to_string(g.settings.port);
     AddLog("listening on UDP port " + port + (g.settings.bind.empty() ? "" : ", address " + g.settings.bind) +
            "; up to " + std::to_string(g.settings.config.maxClients) + " clients, " +
-           std::to_string(g.settings.config.maxRooms) + " rooms");
+           std::to_string(g.settings.config.maxRooms) + " rooms; direct connections between players " +
+           (g.settings.config.directConnections ? "on" : "off"));
     g.addresses = g.settings.bind.empty() ? LocalAddresses() : std::vector<std::string>{g.settings.bind};
     for (const std::string &ip : g.addresses)
         AddLog("  this computer: " + ip + "  -> players type: " + ip +
@@ -538,7 +539,15 @@ void RefreshList(const ServerState &s)
         SetCell(row, 0, L"#" + std::to_wstring(c.id), rebuild);
         SetCell(row, 1, ClientNick(c), false);
         SetCell(row, 2, where, false);
-        SetCell(row, 3, c.relayed ? Tr(L"przez serwer", L"via server") : Tr(L"bezpośrednie", L"direct"), false);
+        std::wstring link = L"—";
+        if (c.roomPeers && c.directPeers == c.roomPeers)
+            link = Tr(L"bezpośrednie", L"direct");
+        else if (c.directPeers)
+            link = Tr(L"bezpośrednie: ", L"direct: ") + std::to_wstring(c.directPeers) + Tr(L" z ", L" of ") +
+                   std::to_wstring(c.roomPeers);
+        else if (c.roomPeers)
+            link = Tr(L"przez serwer", L"via server");
+        SetCell(row, 3, link, false);
         SetCell(row, 4, std::to_wstring(c.rttMs) + L" ms", false);
         SetCell(row, 5, std::to_wstring(c.lossPercent) + L" %", false);
         SetCell(row, 6, Size(double(c.bytesIn)), false);
@@ -659,7 +668,7 @@ void SetColumns()
         {L"ID", 50},
         {Tr(L"Nick", L"Nickname"), 110},
         {Tr(L"Gdzie", L"Where"), 230},
-        {Tr(L"Połączenie", L"Connection"), 95},
+        {Tr(L"Połączenie", L"Connection"), 135},
         {L"Ping", 60},
         {Tr(L"Straty", L"Loss"), 55},
         {Tr(L"Odebrano", L"Received"), 75},

@@ -34,7 +34,8 @@ Trzech graczy (A, B, C) i jeden serwer `rally.example.org`.
    co w oryginale. Pokój powstaje na serwerze. Dla gry A jest hostem.
 2. **B i C dołączają.** Wybierają to samo połączenie i wpisują ten sam adres. Widzą **listę gier
    z serwera** w oryginalnym menu, wybierają grę A, wpisują hasło.
-3. **Gra.** Wszystkie wiadomości gry idą przez serwer do pozostałych graczy w pokoju. A dalej
+3. **Gra.** Wiadomości gry idą przez serwer do pozostałych graczy w pokoju; stany aut — prosto
+   między graczami, gdy routery na to pozwalają (połączenia bezpośrednie, od wersji 1.0). A dalej
    prowadzi grę (wybór etapów, start), jak w oryginale.
 4. **Ktoś wychodzi.** Gdy wyjdzie gracz — pozostali dostają standardowy komunikat. Gdy wyjdzie
    host — serwer wskazuje nowego hosta (najdłużej obecny gracz), a gra obsługuje to sama, bo
@@ -168,8 +169,9 @@ M0 potwierdził, że gra nie woła na nim żadnej metody.
   pliku `cmr2-server.log`.
   - Przy pierwszym uruchomieniu Windows zapyta o zgodę zapory; instrukcja opisuje też ręczne
     dodanie reguły i przekierowanie portu UDP na routerze.
-  - Ruch gry zawsze idzie przez serwer (gwiazda); okno pokazuje to w kolumnie „Połączenie”
-    (pole gotowe na ewentualne połączenia bezpośrednie w przyszłości).
+  - Stany aut idą bezpośrednio między graczami, gdy się uda (serwer przedstawia graczy sobie,
+    NAT hole punching), reszta przez serwer; okno pokazuje to w kolumnie „Połączenie”.
+    Opis: [docs/wersja-1.0.md](docs/wersja-1.0.md).
 - Kod serwera pisany przenośnie (bez API wyłącznie windowsowego w logice pokojów), żeby
   później zbudować go też na Linuksa (Docker, systemd) — w przeciwieństwie do obecnego
   `opencmr2-lobby`, który jest tylko POSIX.
@@ -272,7 +274,8 @@ aktualizator gry (Windows), polski i angielski — [docs/wersja-1.0.md](docs/wer
   (echo komunikatów do nadawcy, brak `CREATEPLAYERORGROUP` dla istniejących graczy,
   `EnumSessions` i `EnumPlayers` co klatkę). Hasło, ponowne dołączenie i wyjście hosta
   w menu — do sprawdzenia drugim testem.
-- Dodatkowe opóźnienie przez serwer przy graczach daleko od serwera.
+- ~~Dodatkowe opóźnienie przez serwer przy graczach daleko od serwera~~ — stany aut idą
+  bezpośrednio między graczami (wersja 1.0); przez serwer tylko, gdy routery na to nie pozwalają.
 - IPv6 i gracze za podwójnym NAT-em — przy gwieździe przez serwer wystarczy ruch wychodzący,
   więc nie powinno być problemu.
 - Zgodność wersji gry (różne wydania i łatki) w jednym pokoju — serwer może porównywać

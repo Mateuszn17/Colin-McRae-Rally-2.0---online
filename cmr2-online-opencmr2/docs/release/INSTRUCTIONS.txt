@@ -34,6 +34,11 @@ When something does not work: add "verbose = 1" in the [bridge] section of
 - the log then also shows the game's connections and the traffic every 5 s
 (installing again turns it off).
 
+Car states go straight to the other players when the routers allow it (less
+delay; players of a room then learn each other's IP addresses). Everything
+through the server: add "direct = 0" in the [bridge] section of
+cmr2online-bridge.ini (as above).
+
 Another server: run the installer again and type the new address.
 Uninstall: installer -> "Uninstall" (removes the bridge, the agent and the peers entry).
 

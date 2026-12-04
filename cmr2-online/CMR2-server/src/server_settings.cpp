@@ -39,6 +39,10 @@ bind=
 max_clients=64
 ; Najwiecej pokojow (gier) naraz
 max_rooms=32
+; 1 = gracze w pokoju lacza sie tez bezposrednio: stany aut ida prosto miedzy nimi
+;     (mniejsze opoznienie), gdy ich routery na to pozwalaja; reszta przez serwer.
+;     Gracze w pokoju widza wtedy nawzajem swoje adresy IP. 0 = wszystko przez serwer
+direct=1
 
 [ui]
 ; Jezyk okna / window language: pl, en; puste = jezyk Windows / empty = Windows language
@@ -118,6 +122,7 @@ ServerSettings LoadServerSettings(const std::string &iniPath, const std::string 
     s.bind = bindArg.empty() ? ini["server.bind"] : bindArg;
     s.config.maxClients = uint32_t(ToNumber(ini["server.max_clients"], 64, 2, 4000));
     s.config.maxRooms = uint32_t(ToNumber(ini["server.max_rooms"], 32, 1, 1000));
+    s.config.directConnections = ini["server.direct"] != "0";
     s.language = ini["ui.language"];
     return s;
 }

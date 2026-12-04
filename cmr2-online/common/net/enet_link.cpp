@@ -2,13 +2,23 @@
 
 #include <enet/enet.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cctype>
 #include <cstdlib>
+#include <cstring>
 #include <deque>
 #include <mutex>
 #include <thread>
+
+#ifdef _WIN32
+#include <ws2tcpip.h>
+#else
+#include <ifaddrs.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#endif
 
 namespace cmr2 {
 
@@ -48,7 +58,47 @@ bool ParseServerAddress(const std::string &text, std::string &host, uint16_t &po
     return true;
 }
 
+static std::vector<uint32_t> PrivateIPv4Addresses()
+{
+    std::vector<uint32_t> found;
+    auto add = [&](uint32_t a) {
+        uint8_t o[4];
+        memcpy(o, &a, 4);
+        bool lan = o[0] == 10 || (o[0] == 172 && (o[1] & 0xF0) == 16) || (o[0] == 192 && o[1] == 168) ||
+                   (o[0] == 100 && (o[1] & 0xC0) == 64);
+        if (lan && found.size() < proto::kMaxDirectAddresses &&
+            std::find(found.begin(), found.end(), a) == found.end())
+            found.push_back(a);
+    };
+#ifdef _WIN32
+    EnsureEnet(); // WSAStartup
+    char name[256] = {};
+    if (gethostname(name, sizeof(name)) == 0) {
+        addrinfo hints = {};
+        hints.ai_family = AF_INET;
+        addrinfo *list = nullptr;
+        if (getaddrinfo(name, nullptr, &hints, &list) == 0) {
+            for (addrinfo *a = list; a; a = a->ai_next)
+                add(reinterpret_cast<sockaddr_in *>(a->ai_addr)->sin_addr.s_addr);
+            freeaddrinfo(list);
+        }
+    }
+#else
+    ifaddrs *list = nullptr;
+    if (getifaddrs(&list) == 0) {
+        for (ifaddrs *a = list; a; a = a->ifa_next)
+            if (a->ifa_addr && a->ifa_addr->sa_family == AF_INET)
+                add(reinterpret_cast<sockaddr_in *>(a->ifa_addr)->sin_addr.s_addr);
+        freeifaddrs(list);
+    }
+#endif
+    return found;
+}
+
 namespace {
+
+class EnetLink;
+thread_local EnetLink *t_link = nullptr; // the link whose thread is servicing ENet
 
 class EnetLink final : public Link {
 public:
@@ -83,6 +133,7 @@ public:
         // ENet allows 32 MB packets by default; the server's biggest (room list) is far smaller.
         m_host->maximumPacketSize = 1024 * 1024;
         m_host->maximumWaitingData = 4 * 1024 * 1024;
+        m_host->intercept = &EnetLink::Intercept; // direct datagrams from other clients
         m_peer = enet_host_connect(m_host, &address, proto::kChannelCount, proto::kMagic);
         if (!m_peer) {
             enet_host_destroy(m_host);
@@ -128,13 +179,69 @@ public:
 
     std::string Describe() const override { return m_describe.empty() ? m_address : m_describe; }
 
+    bool RawSupported() const override { return true; }
+
+    void SendRaw(uint32_t address, uint16_t port, Bytes &&data) override
+    {
+        std::lock_guard<std::mutex> lock(m_lock);
+        if (m_rawOut.size() < 1024)
+            m_rawOut.push_back(RawDatagram{address, port, std::move(data)});
+    }
+
+    bool PollRaw(RawDatagram &out) override
+    {
+        std::lock_guard<std::mutex> lock(m_lock);
+        if (m_rawIn.empty())
+            return false;
+        out = std::move(m_rawIn.front());
+        m_rawIn.pop_front();
+        return true;
+    }
+
+    uint16_t LocalPort() const override { return m_localPort; }
+    std::vector<uint32_t> LocalAddresses() const override { return PrivateIPv4Addresses(); }
+    void SetRawBlocked(bool blocked) override { m_rawBlocked = blocked; }
+
 private:
+    // Called by ENet for every datagram it receives (in this link's thread):
+    // direct datagrams are taken out before ENet sees them.
+    static int Intercept(ENetHost *host, ENetEvent *)
+    {
+        EnetLink *self = t_link;
+        if (!self || host->receivedDataLength < sizeof(proto::kDirectMagic) ||
+            memcmp(host->receivedData, proto::kDirectMagic, sizeof(proto::kDirectMagic)) != 0)
+            return 0;
+        if (!self->m_rawBlocked && host->receivedDataLength <= 2 * proto::kMaxGameMessage) {
+            RawDatagram d;
+            d.address = host->receivedAddress.host;
+            d.port = host->receivedAddress.port;
+            d.data.assign(host->receivedData, host->receivedData + host->receivedDataLength);
+            std::lock_guard<std::mutex> lock(self->m_lock);
+            if (self->m_rawIn.size() < 1024)
+                self->m_rawIn.push_back(std::move(d));
+        }
+        return 1;
+    }
+
     void Flush()
     {
         std::deque<Packet> out;
+        std::deque<RawDatagram> raw;
         {
             std::lock_guard<std::mutex> lock(m_lock);
             out.swap(m_out);
+            raw.swap(m_rawOut);
+        }
+        for (RawDatagram &d : raw) {
+            if (m_rawBlocked)
+                continue;
+            ENetAddress to = {};
+            to.host = d.address;
+            to.port = d.port;
+            ENetBuffer buffer;
+            buffer.data = d.data.data();
+            buffer.dataLength = d.data.size();
+            enet_socket_send(m_host->socket, &to, &buffer, 1);
         }
         for (Packet &p : out) {
             enet_uint32 flags = p.channel == proto::kReliable ? ENET_PACKET_FLAG_RELIABLE : ENET_PACKET_FLAG_UNSEQUENCED;
@@ -171,9 +278,16 @@ private:
 
     void Run()
     {
+        t_link = this;
         while (!m_stop && !m_lost) {
-            if (m_connected)
+            if (m_connected) {
+                if (!m_localPort) {
+                    ENetAddress local = {};
+                    if (enet_socket_get_address(m_host->socket, &local) == 0)
+                        m_localPort = local.port;
+                }
                 Flush();
+            }
             ENetEvent event;
             int r = enet_host_service(m_host, &event, 2);
             while (r > 0) {
@@ -215,6 +329,10 @@ private:
     std::mutex m_lock;
     std::deque<Packet> m_out;
     std::deque<Packet> m_in;
+    std::deque<RawDatagram> m_rawOut;
+    std::deque<RawDatagram> m_rawIn;
+    std::atomic<uint16_t> m_localPort{0};
+    std::atomic<bool> m_rawBlocked{false};
 };
 
 } // namespace

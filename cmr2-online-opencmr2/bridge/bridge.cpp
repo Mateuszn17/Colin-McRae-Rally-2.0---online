@@ -138,10 +138,18 @@ void Bridge::TrafficReport(int64_t now)
     if (!m_config.verbose || now - m_lastTraffic < 5000)
         return;
     m_lastTraffic = now;
+    uint64_t directIn = m_server ? m_server->Direct().received : 0;
+    uint64_t directOut = m_server ? m_server->Direct().sent : 0;
+    if (directIn < m_directInBase || directOut < m_directOutBase)
+        m_directInBase = m_directOutBase = 0; // a new server connection
     if (m_fromGame || m_toGame || m_fromServer)
         Verbose("traffic in 5 s: game->bridge " + std::to_string(m_fromGame) + ", bridge->game " +
-                std::to_string(m_toGame) + ", server->bridge " + std::to_string(m_fromServer) + " messages");
+                std::to_string(m_toGame) + ", from other players " + std::to_string(m_fromServer) +
+                " messages (directly: in " + std::to_string(directIn - m_directInBase) + ", out " +
+                std::to_string(directOut - m_directOutBase) + ")");
     m_fromGame = m_toGame = m_fromServer = 0;
+    m_directInBase = directIn;
+    m_directOutBase = directOut;
 }
 
 bool Bridge::Start(std::string &error)
@@ -217,6 +225,8 @@ void Bridge::EnsureServer(int64_t now)
     m_nextServerTry = now + 5000;
     auto session = std::make_unique<ClientSession>(NewEnetLink(m_config.server), proto::ClientKind::OpenCMR2,
                                                    m_application);
+    session->EnableDirect(m_config.direct);
+    session->SetLog([this](const std::string &line) { Log(line); });
     std::string error;
     if (session->Connect(3000, error) != Result::Ok) {
         if (!m_serverWarned)

@@ -25,6 +25,7 @@ struct Cmr2NetConfig {
     std::string demoRoomPassword = "demo";
     int logLevel = 1; // 0 = errors only, 1 = normal, 2 = every message
     unsigned timeoutMs = 5000;
+    bool directConnections = true; // [net] direct: car states straight to the other players
 };
 
 const Cmr2NetConfig &Config();

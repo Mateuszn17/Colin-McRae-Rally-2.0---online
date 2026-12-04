@@ -12,8 +12,10 @@ przekierowanym portem), i dla graczy.
 - Nie wykonuje poleceń z sieci. Wiadomości od klientów to wyłącznie: lista pokojów, utworzenie /
   dołączenie / wyjście, gracze, opis sesji i dane gry do przekazania innym graczom pokoju.
 - **Nie potrzebuje uprawnień administratora.** Uruchamiaj go jako zwykły użytkownik.
-- Gracze nie poznają nawzajem swoich adresów IP — cały ruch idzie przez serwer. Adresy widzi
-  tylko właściciel serwera (okno, `cmr2-server.log`).
+- Adresy IP graczy widzi właściciel serwera (okno, `cmr2-server.log`). Przy **połączeniach
+  bezpośrednich** (domyślnie włączone) gracze w jednym pokoju poznają też nawzajem swoje adresy:
+  stany aut idą wtedy prosto między nimi. Wyłączenie: `direct=0` w `cmr2-server.ini` (dla
+  wszystkich) albo `[net] direct=0` w `cmr2net.ini` gracza — wtedy wszystko przez serwer.
 
 ## Zabezpieczenia serwera
 
@@ -33,6 +35,18 @@ przekierowanym portem), i dla graczy.
 
 Okno serwera pokazuje liczbę zablokowanych adresów i klientów rozłączonych za nadużycia;
 szczegóły są w dzienniku.
+
+## Połączenia bezpośrednie
+
+- Serwer przedstawia sobie tylko graczy **jednego pokoju**, którzy obaj o to poprosili, i daje
+  parze losowy 64-bitowy klucz. Gra przyjmuje datagram bezpośredni tylko z tym kluczem, tylko od
+  gracza z pokoju i tylko w imieniu jego własnych graczy; dane przechodzą przez ten sam filtr
+  wiadomości gry co z serwera; najwyżej 500 datagramów/s od gracza.
+- Bezpośrednio idą wyłącznie wiadomości niegwarantowane (stany aut). Gracze, pokoje, hasła,
+  gospodarz i wiadomości gwarantowane — tylko przez serwer.
+- Gracze nie otwierają żadnych portów: datagramy wychodzą z gniazda, którego gra używa do
+  serwera, a router przepuszcza odpowiedzi jak przy każdym połączeniu wychodzącym.
+- Ruch bezpośredni też nie jest szyfrowany (jak cały ruch gry).
 
 ## Ochrona graczy (filtr wiadomości gry)
 
@@ -79,7 +93,9 @@ zmieniony albo złośliwy.
 
 - Aktualizator i `dinput.dll` pobieraj tylko z wydań projektu.
 - Grając na cudzych serwerach: pokój z hasłem, gra ze znajomymi.
-- Adres serwera widzisz tylko Ty i właściciel serwera — inni gracze nie poznają Twojego IP.
+- Twój adres IP zna właściciel serwera, a przy połączeniach bezpośrednich także gracze z Twojego
+  pokoju. Jeśli tego nie chcesz: `[net] direct=0` w `cmr2net.ini` (wszystko przez serwer, trochę
+  większe opóźnienie aut innych graczy).
 
 ## Testy
 
@@ -87,6 +103,7 @@ zmieniony albo złośliwy.
 odrzucenie obcego programu i blokada jego adresu, rozłączenie milczącego klienta, zalewanie,
 zgadywanie haseł, limit graczy na klienta, usuwanie znaków sterujących z nazw, nieprzekazanie
 złośliwej wiadomości gry, pakiet 200 kB ponad limit — za każdym razem na prawdziwym serwerze ENet.
+Test `direct` sprawdza m.in. odrzucenie podrobionego datagramu bezpośredniego (zły klucz).
 
 ## Zgłaszanie problemów
 

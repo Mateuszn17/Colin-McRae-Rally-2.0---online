@@ -51,6 +51,7 @@ struct Config {
     uint16_t gamePort = 28620; // the game's own UDP port ([net] port), to see it host
     uint32_t timeoutMs = 5000;
     bool verbose = false;      // log the game's connections and the traffic every 5 s
+    bool direct = true;        // car states straight to the other players' machines when possible
     std::function<void(const std::string &)> log;
 };
 
@@ -130,6 +131,7 @@ private:
 
     // verbose: messages since the last report
     uint32_t m_fromGame = 0, m_toGame = 0, m_fromServer = 0;
+    uint64_t m_directInBase = 0, m_directOutBase = 0; // ClientSession's direct counters at the last report
     int64_t m_lastTraffic = 0;
 
     ENetHost *m_face = nullptr;

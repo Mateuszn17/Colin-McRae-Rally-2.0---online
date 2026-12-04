@@ -174,7 +174,7 @@ void EnetServer::Service(uint32_t timeoutMs)
                 break;
             }
             ServerCore::ClientId id = m_nextId++;
-            if (!m_core.OnConnect(id)) {
+            if (!m_core.OnConnect(id, event.peer->address.host, event.peer->address.port)) {
                 enet_peer_disconnect_later(event.peer, uint32_t(proto::Reason::ServerFull));
                 break;
             }
@@ -263,7 +263,6 @@ void EnetServer::Describe(ServerState &out)
         c.bytesIn = p.bytesIn;
         c.bytesOut = p.bytesOut;
         c.connectedSeconds = uint64_t((now - p.connectedMs) / 1000);
-        c.relayed = true;
     }
 }
 

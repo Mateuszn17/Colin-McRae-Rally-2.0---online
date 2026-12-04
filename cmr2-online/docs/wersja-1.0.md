@@ -22,9 +22,34 @@ rodzaj połączeń, dziennik; chowanie do zasobnika, autostart z Windows. Rdzeń
 `Describe()` (stan dla okna), pamięta ostatni nick klienta i rozpoznaje „odcinek w toku” po
 stanach aut (wiadomość 0x0B w ostatnich 3 s).
 
-Połączenia gier są zawsze przez serwer: serwer przekazuje dane między graczami pokoju. Połączeń
-bezpośrednich (NAT hole punching jak w wersji z lobby) nie ma; przy ~32 B stanu auta 25 razy na
-sekundę na gracza obciążenie serwera jest małe (pokój 4 graczy: rząd 10–30 kB/s).
+**Połączenia bezpośrednie między graczami.** Gra nie wyrównuje opóźnienia sieci: pokazuje cudze auto
+tam, gdzie było, gdy wysłało ostatni stan (pisana pod LAN; sprawdzone w kodzie OpenCMR2,
+`NetRace.cpp`). Przez serwer to opóźnienie to suma drogi obu graczy do serwera. Dlatego stany aut
+(wiadomości niegwarantowane, 25/s na gracza) idą teraz prosto między graczami, gdy routery na to
+pozwalają:
+
+- serwer przedstawia sobie graczy w pokoju: adres, pod którym ich widzi (i adresy w sieci
+  lokalnej, gdy obaj są za tym samym routerem), oraz losowy klucz wspólny dla pary;
+- gry wysyłają do siebie sondy z gniazda, którego używają do serwera (NAT hole punching) — gracze
+  nie przekierowują żadnych portów; po odpowiedzi stany aut idą bezpośrednio, reszta (czat,
+  międzyczasy, ustawienia, gracze, gospodarz) dalej przez serwer;
+- brak odpowiedzi przez 10 s (np. podwójny NAT operatora) albo cisza przez 8 s w trakcie gry —
+  wszystko przez serwer, jak wcześniej; nowa próba po 30 s;
+- pakiety bez właściwego klucza są odrzucane, dane przechodzą przez ten sam filtr wiadomości gry,
+  limit 500 datagramów/s od gracza;
+- gracze w pokoju poznają wtedy nawzajem swoje adresy IP; wyłączenie: `direct=0` w
+  `cmr2-server.ini` (cały serwer), `[net] direct=0` w `cmr2net.ini` (gracz), `[bridge] direct=0`
+  (mostek OpenCMR2);
+- okno serwera: kolumna „Połączenie” (bezpośrednie / bezpośrednie: 1 z 2 / przez serwer);
+- zgodność: protokół 1 z dodatkami na końcu wiadomości i nowymi komunikatami (`DirectHello`,
+  `PeerAddress`, `PeerGone`, `DataSkip`, `PeerStatus`); gdy któraś strona ich nie zna, wszystko idzie
+  przez serwer.
+
+Sprawdzone: test `direct` (prawdziwe ENet na 127.0.0.1: połączenie w kilka ms, gracz bez połączeń
+bezpośrednich dostaje wszystko przez serwer, każdą wiadomość raz, podrobiony pakiet odrzucony,
+zerwanie ścieżki → serwer → znowu bezpośrednio, wyjście z pokoju, serwer z `direct=0`) i trzy
+prawdziwe gry OpenCMR2 przez mostki: 99% stanów aut bezpośrednio. Nie sprawdzone: prawdziwe routery
+domowe i NAT operatorów (zależy od sprzętu; przy porażce działa jak wcześniej, przez serwer).
 
 **Aktualizator** ([CMR2-multiplayer-extension/README.md](../CMR2-multiplayer-extension/README.md)):
 rozszerzenie + SilentPatch + dgVoodoo jednym programem, z kopią zapasową i przywracaniem.
@@ -74,6 +99,7 @@ zakładają / znajdują / dołączają przez mostki i ten serwer i jadą odcinek
 | `updater` | instalacja na udawanym folderze gry, druga instalacja „bez zmian”, komunikaty po angielsku, plik używany przez grę, przywrócenie oryginałów |
 | `security` | limity, blokady, filtr wiadomości gry |
 | `host_check` | pokój „gospodarz sprawdza hasło”: złe hasło, brak odpowiedzi gospodarza, dobre hasło, właściciel gracza, wyjście maszyny, pokój po wyjściu gospodarza |
+| `direct` | połączenia bezpośrednie między graczami (opis wyżej) |
 | `m0_probe` | sonda M0 |
 
 Sprawdzone ręcznie: okno serwera z czterema klientami testowymi (dwa pokoje, poczekalnia,

@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdarg>
 #include <cstdio>
+#include <cstring>
 
 namespace cmr2 {
 
@@ -17,6 +18,21 @@ std::string Hex8(uint32_t v)
     char b[16];
     snprintf(b, sizeof(b), "%08X", v);
     return b;
+}
+
+// IPv4 in ENet's form (network byte order in memory).
+void Octets(uint32_t address, uint8_t o[4])
+{
+    memcpy(o, &address, 4);
+}
+
+// Private, loopback, link-local or shared (carrier NAT / Tailscale) address.
+bool IsPrivate(uint32_t address)
+{
+    uint8_t o[4];
+    Octets(address, o);
+    return o[0] == 10 || o[0] == 127 || (o[0] == 172 && (o[1] & 0xF0) == 16) || (o[0] == 192 && o[1] == 168) ||
+           (o[0] == 169 && o[1] == 254) || (o[0] == 100 && (o[1] & 0xC0) == 64);
 }
 
 } // namespace
@@ -86,6 +102,19 @@ void ServerCore::Describe(ServerState &out) const
         c.kind = entry.second.kind;
         c.room = entry.second.room;
         c.nick = entry.second.lastNick;
+        c.directCapable = entry.second.direct;
+        auto roomIt = m_rooms.find(entry.second.room);
+        if (const Room *room = roomIt != m_rooms.end() ? &roomIt->second : nullptr) {
+            for (ClientId m : room->members) {
+                if (m == entry.first)
+                    continue;
+                ++c.roomPeers;
+                auto link = entry.second.peers.find(m);
+                if (link != entry.second.peers.end() && link->second.direct)
+                    ++c.directPeers;
+            }
+        }
+        c.relayed = c.directPeers < c.roomPeers;
         out.clients.push_back(c);
     }
     for (const auto &entry : m_rooms) {
@@ -112,7 +141,7 @@ void ServerCore::Describe(ServerState &out) const
     }
 }
 
-bool ServerCore::OnConnect(ClientId client)
+bool ServerCore::OnConnect(ClientId client, uint32_t address, uint16_t port)
 {
     if (client == kNobody || m_clients.size() >= m_config.maxClients) {
         Log("client %u refused: server full", client);
@@ -120,6 +149,8 @@ bool ServerCore::OnConnect(ClientId client)
     }
     Client c;
     c.connectedMs = NowMs();
+    c.address = address;
+    c.port = port;
     m_clients[client] = c;
     Log("client %u connected", client);
     return true;
@@ -175,12 +206,13 @@ void ServerCore::OnPacket(ClientId client, Channel channel, const uint8_t *data,
     case Op::JoinRoom: HandleJoin(client, c, r); return;
     case Op::LeaveRoom: LeaveRoom(client, c); return;
     case Op::JoinVerdict: HandleJoinVerdict(client, r); return;
+    case Op::DirectHello: HandleDirectHello(client, c, r); return;
     default: break;
     }
 
     Room *room = FindRoom(c.room);
     if (!room) {
-        if (op != Op::Data) // late game data after leaving is normal
+        if (op != Op::Data && op != Op::DataSkip && op != Op::PeerStatus) // late, after leaving: normal
             Reject(client, op, Reason::NotInRoom);
         return;
     }
@@ -189,7 +221,9 @@ void ServerCore::OnPacket(ClientId client, Channel channel, const uint8_t *data,
     case Op::DestroyPlayer: HandleDestroyPlayer(client, *room, r); return;
     case Op::SetPlayerData: HandleSetPlayerData(client, *room, r); return;
     case Op::SetSessionDesc: HandleSetSessionDesc(client, *room, r); return;
-    case Op::Data: HandleData(client, *room, channel, r); return;
+    case Op::Data: HandleData(client, *room, channel, r, false); return;
+    case Op::DataSkip: HandleData(client, *room, channel, r, true); return;
+    case Op::PeerStatus: HandlePeerStatus(client, c, r); return;
     default: Log("client %u: unexpected op %u", client, unsigned(op)); return;
     }
 }
@@ -210,6 +244,7 @@ void ServerCore::HandleHello(ClientId id, Client &c, Reader &r)
     w.U8(uint8_t(Op::Welcome));
     w.U16(kVersion);
     w.U32(id);
+    w.U8(m_config.directConnections && c.address ? kFeatureDirect : 0);
     Send(id, kReliable, w);
 }
 
@@ -271,6 +306,7 @@ void ServerCore::HandleCreate(ClientId id, Client &c, Reader &r)
         room.desc.password.clear();
     }
     c.room = room.id;
+    c.peers.clear();
     Log("room %u created by client %u: \"%s\" (max %u, %s)", room.id, id, room.desc.name.c_str(),
         room.desc.maxPlayers,
         room.hostChecks ? "host checks passwords" : room.desc.password.empty() ? "no password" : "password");
@@ -344,7 +380,12 @@ void ServerCore::Admit(ClientId id, Client &c, Room &room)
     w.U16(uint16_t(room.players.size()));
     for (const PlayerRec &p : room.players)
         Put(w, p.player);
+    w.U16(uint16_t(room.players.size())); // extension: the owners
+    for (const PlayerRec &p : room.players)
+        w.U32(p.owner);
     Send(id, kReliable, w);
+    c.peers.clear();
+    IntroducePeers(id, room);
 }
 
 void ServerCore::HandleJoinVerdict(ClientId id, Reader &r)
@@ -499,10 +540,18 @@ void ServerCore::HandleSetSessionDesc(ClientId id, Room &room, Reader &r)
     SendToMembers(room, kNobody, kReliable, w); // echoed to the host as well
 }
 
-void ServerCore::HandleData(ClientId id, Room &room, Channel channel, Reader &r)
+void ServerCore::HandleData(ClientId id, Room &room, Channel channel, Reader &r, bool withSkip)
 {
     uint32_t from = r.U32();
     uint32_t to = r.U32();
+    std::vector<ClientId> skip; // reached directly by the sender (DataSkip)
+    if (withSkip) {
+        uint8_t n = r.U8();
+        if (n > kMaxPlayersPerRoom)
+            return;
+        for (uint8_t i = 0; i < n; ++i)
+            skip.push_back(r.U32());
+    }
     Bytes data = r.Blob(kMaxGameMessage);
     if (!r.Ok())
         return;
@@ -525,7 +574,7 @@ void ServerCore::HandleData(ClientId id, Room &room, Channel channel, Reader &r)
         return;
     }
     if (!data.empty() && data[0] == 0x0B)
-        room.lastCarStateMs = NowMs();
+        room.lastCarStateMs = NowMs(); // also from DataSkip for nobody (all reached directly)
 
     Writer w;
     w.U8(uint8_t(Op::DataIn));
@@ -539,6 +588,8 @@ void ServerCore::HandleData(ClientId id, Room &room, Channel channel, Reader &r)
         if (p.owner == id && (to == 0 || p.player.id == from))
             continue;
         if (to != 0 && p.player.id != to)
+            continue;
+        if (std::find(skip.begin(), skip.end(), p.owner) != skip.end())
             continue;
         if (std::find(targets.begin(), targets.end(), p.owner) == targets.end())
             targets.push_back(p.owner);
@@ -563,6 +614,19 @@ void ServerCore::LeaveRoom(ClientId id, Client &c)
             RemovePlayer(*room, i);
     room->members.erase(std::remove(room->members.begin(), room->members.end(), id), room->members.end());
     Log("client %u left room %u", id, room->id);
+    c.peers.clear();
+    for (ClientId m : room->members) {
+        auto other = m_clients.find(m);
+        if (other == m_clients.end())
+            continue;
+        other->second.peers.erase(id);
+        if (other->second.direct && c.direct) {
+            Writer gone;
+            gone.U8(uint8_t(Op::PeerGone));
+            gone.U32(id);
+            Send(m, kReliable, gone);
+        }
+    }
     if (room->hostChecks && room->host != id) {
         Writer left;
         left.U8(uint8_t(Op::MemberLeft));
@@ -615,6 +679,94 @@ void ServerCore::LeaveRoom(ClientId id, Client &c)
     Writer w;
     w.U8(uint8_t(Op::YouAreHost));
     Send(room->host, kReliable, w);
+}
+
+// ---- direct connections ----
+
+void ServerCore::HandleDirectHello(ClientId id, Client &c, Reader &r)
+{
+    uint16_t localPort = r.U16();
+    uint8_t n = r.U8();
+    std::vector<uint32_t> local;
+    for (uint8_t i = 0; i < n && r.Ok() && i < kMaxDirectAddresses; ++i) {
+        uint32_t a = r.U32();
+        uint8_t o[4];
+        Octets(a, o);
+        if (IsPrivate(a) && o[0] != 127) // addresses in a LAN only (never loopback)
+            local.push_back(a);
+    }
+    if (!r.Ok() || n > kMaxDirectAddresses)
+        return Reject(id, Op::DirectHello, Reason::BadRequest);
+    if (!m_config.directConnections || !c.address)
+        return; // not offered in Welcome: ignore
+    bool first = !c.direct;
+    c.direct = true;
+    c.localPort = localPort;
+    c.localAddresses = local;
+    if (first)
+        if (const Room *room = FindRoom(c.room))
+            IntroducePeers(id, *room);
+}
+
+void ServerCore::PutPeerAddress(Writer &w, ClientId about, const Client &of, const Client &to, uint32_t keyLo,
+                                uint32_t keyHi)
+{
+    w.U8(uint8_t(Op::PeerAddress));
+    w.U32(about);
+    w.U32(keyLo);
+    w.U32(keyHi);
+    // The address the server sees; behind the same public address (one home
+    // network) also the private ones, as the routers may not loop back.
+    bool sameNetwork = of.address == to.address;
+    size_t n = 1 + (sameNetwork && of.localPort ? of.localAddresses.size() : 0);
+    w.U8(uint8_t(n));
+    w.U32(of.address);
+    w.U16(of.port);
+    if (sameNetwork && of.localPort)
+        for (uint32_t a : of.localAddresses) {
+            w.U32(a);
+            w.U16(of.localPort);
+        }
+}
+
+// Introduces a client that just came into a room (or asked for direct
+// connections while in one) to the other members, and them to it.
+void ServerCore::IntroducePeers(ClientId id, const Room &room)
+{
+    auto self = m_clients.find(id);
+    if (!m_config.directConnections || self == m_clients.end() || !self->second.direct)
+        return;
+    for (ClientId m : room.members) {
+        auto other = m_clients.find(m);
+        if (m == id || other == m_clients.end() || !other->second.direct || !other->second.address)
+            continue;
+        // A public and a private address (e.g. one player on the server's own
+        // network) cannot reach each other: leave that pair on the server.
+        if (IsPrivate(self->second.address) != IsPrivate(other->second.address))
+            continue;
+        uint32_t keyLo = m_rng(), keyHi = m_rng();
+        Writer toSelf, toOther;
+        PutPeerAddress(toSelf, m, other->second, self->second, keyLo, keyHi);
+        PutPeerAddress(toOther, id, self->second, other->second, keyLo, keyHi);
+        Send(id, kReliable, toSelf);
+        Send(m, kReliable, toOther);
+    }
+}
+
+void ServerCore::HandlePeerStatus(ClientId id, Client &c, Reader &r)
+{
+    ClientId peer = r.U32();
+    bool direct = r.U8() != 0;
+    uint16_t rtt = r.U16();
+    if (!r.Ok() || peer == id)
+        return;
+    const Room *room = FindRoom(c.room);
+    if (!room || std::find(room->members.begin(), room->members.end(), peer) == room->members.end())
+        return;
+    auto old = c.peers.find(peer);
+    if (old == c.peers.end() || old->second.direct != direct)
+        Log("client %u -> client %u: %s", id, peer, direct ? "direct connection" : "through the server");
+    c.peers[peer] = {direct, rtt};
 }
 
 void ServerCore::AddDemoRoom(const std::string &name, const std::string &password, const Guid &application)

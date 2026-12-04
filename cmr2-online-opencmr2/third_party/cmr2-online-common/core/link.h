@@ -7,11 +7,20 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace cmr2 {
 
 struct Packet {
     proto::Channel channel = proto::kReliable;
+    Bytes data;
+};
+
+// A UDP datagram outside the connection to the server, on the same socket:
+// direct connections between clients (ClientSession). IPv4 in ENet's form.
+struct RawDatagram {
+    uint32_t address = 0;
+    uint16_t port = 0;
     Bytes data;
 };
 
@@ -28,6 +37,18 @@ public:
     virtual bool Poll(Packet &out) = 0;
     virtual void Close() = 0;
     virtual std::string Describe() const = 0;
+
+    // Direct connections (optional): datagrams that start with
+    // proto::kDirectMagic arrive through PollRaw instead of the connection.
+    virtual bool RawSupported() const { return false; }
+    virtual void SendRaw(uint32_t, uint16_t, Bytes &&) {}
+    virtual bool PollRaw(RawDatagram &) { return false; }
+    // The socket's local port (0 until known) and this computer's addresses in
+    // private networks (for players behind the same router).
+    virtual uint16_t LocalPort() const { return 0; }
+    virtual std::vector<uint32_t> LocalAddresses() const { return {}; }
+    // Tests: drop direct datagrams both ways (as a router that stops passing them).
+    virtual void SetRawBlocked(bool) {}
 };
 
 } // namespace cmr2

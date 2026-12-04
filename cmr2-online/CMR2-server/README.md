@@ -1,8 +1,9 @@
 ﻿# CMR2 Server
 
 Serwer CMR2 Online: jeden proces, **jeden port UDP** (domyślnie **28700**), wiele pokojów.
-Gry łączą się z nim przez rozszerzenie z `CMR2-multiplayer-extension`; cały ruch gry idzie
-przez serwer (serwer przekazuje dane między graczami pokoju).
+Gry łączą się z nim przez rozszerzenie z `CMR2-multiplayer-extension`. Serwer przekazuje dane
+między graczami pokoju; stany aut idą prosto między graczami, gdy ich routery na to pozwalają
+(połączenia bezpośrednie — serwer przedstawia graczy sobie; `direct=0` wyłącza).
 
 ## cmr2-server.exe (okno)
 
@@ -17,7 +18,8 @@ przez serwer (serwer przekazuje dane między graczami pokoju).
 - **Pokoje i poczekalnia** — drzewo: poczekalnia (połączeni, poza grą) i każdy pokój z nazwą,
   hasłem tak/nie, liczbą graczy, stanem (czeka na graczy / zamknięty dla nowych / odcinek w
   toku) i graczami (z gospodarzem).
-- **Podłączeni klienci (razem: N)** — id, nick (znany od pierwszego wejścia do gry), gdzie jest, rodzaj
+- **Podłączeni klienci (razem: N)** — „Połączenie”: bezpośrednie (stany aut prosto do wszystkich
+  graczy pokoju), „bezpośrednie: 1 z 2”, „przez serwer” albo „—” (poza pokojem). Dalej: id, nick (znany od pierwszego wejścia do gry), gdzie jest, rodzaj
   połączenia, ping, straty pakietów, ruch, czas połączenia, adres.
 - **Dziennik** — to samo trafia do `cmr2-server.log` obok programu (menu ikony → „Otwórz folder
   serwera”).
@@ -44,6 +46,7 @@ port=28700        ; port UDP
 bind=             ; adres karty sieciowej (puste = wszystkie)
 max_clients=64    ; ile gier (komputerów) naraz
 max_rooms=32      ; ile pokojów naraz
+direct=1          ; 1 = stany aut bezpośrednio między graczami (widzą nawzajem swoje IP), 0 = wszystko przez serwer
 
 [ui]
 language=         ; pl / en; puste = język Windows

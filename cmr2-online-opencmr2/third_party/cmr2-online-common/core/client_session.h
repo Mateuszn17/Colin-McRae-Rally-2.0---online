@@ -9,7 +9,10 @@
 #include "link.h"
 
 #include <deque>
+#include <functional>
+#include <map>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace cmr2 {
@@ -36,15 +39,34 @@ struct Event {
     std::string password;        // JoinCheck
 };
 
+// Direct connections to the other machines of the room (see protocol.h):
+// counters of game messages that went directly instead of through the server.
+struct DirectStats {
+    uint64_t sent = 0, received = 0;
+};
+
 class ClientSession {
 public:
     ClientSession(std::unique_ptr<Link> link, proto::ClientKind kind, const Guid &application);
     ~ClientSession();
 
+    // Before Connect: ask the server for direct connections to the other
+    // players (on by default; needs a link that supports them, and a server
+    // that offers them). Unreliable game data then goes straight to the
+    // machines that answered, the rest through the server as before.
+    void EnableDirect(bool on) { m_directWanted = on; }
+    // Messages about direct connections (established, lost, impossible).
+    void SetLog(std::function<void(const std::string &)> log) { m_log = std::move(log); }
+    uint32_t ClientId() const { return m_clientId; }
+    bool IsDirect(uint32_t client) const;
+    size_t DirectPeers() const;
+    const DirectStats &Direct() const { return m_directStats; }
+
     // Connects and exchanges Hello/Welcome.
     Result Connect(uint32_t timeoutMs, std::string &error);
     bool Connected() const { return m_welcomed && !m_lost; }
     const Link &GetLink() const { return *m_link; }
+    Link &GetLink() { return *m_link; }
 
     // Processes everything received so far.
     void Poll();
@@ -92,11 +114,52 @@ private:
     void Send(proto::Channel channel, Writer &w);
     void ResetRoom();
 
+    // direct connections
+    struct Candidate {
+        uint32_t address = 0;
+        uint16_t port = 0;
+    };
+    struct Peer {
+        uint32_t keyLo = 0, keyHi = 0;
+        std::vector<Candidate> candidates;
+        bool direct = false;   // it answered our probes: game data goes to `path`
+        Candidate path;
+        int64_t since = 0;     // probing (re)started
+        int64_t nextProbe = 0;
+        int64_t lastHeard = 0; // last valid datagram from it
+        uint32_t nonce = 0;    // of our last probe
+        int64_t probeSent = 0;
+        uint16_t rttMs = 0;
+        bool gaveUp = false;
+        int64_t retryAt = 0;
+        bool reported = false, reportedDirect = false;
+        int64_t lastReport = 0;
+        int64_t windowStart = 0; // flood protection
+        uint32_t windowCount = 0;
+    };
+    void HandlePeerAddress(Reader &r);
+    void HandleRaw(const RawDatagram &d);
+    void DirectTick();
+    void SendDirect(uint32_t client, const Peer &peer, const Candidate &to, uint8_t kind, const Writer *body);
+    void Report(uint32_t client, Peer &peer, int64_t now);
+    void DirectLog(const std::string &text);
+    uint32_t OwnerOf(uint32_t player) const;
+
     std::unique_ptr<Link> m_link;
     proto::ClientKind m_kind;
     Guid m_application;
     bool m_welcomed = false;
     bool m_lost = false;
+    uint32_t m_clientId = 0;
+
+    bool m_directWanted = true;
+    bool m_directOffered = false; // the server introduces players (Welcome)
+    std::map<uint32_t, Peer> m_peers;     // by client id
+    std::map<uint32_t, uint32_t> m_owner; // player -> client id
+    DirectStats m_directStats;
+    std::function<void(const std::string &)> m_log;
+    uint32_t m_nextNonce = 1;
+    int64_t m_lastCarStateToServer = 0;
 
     std::vector<proto::SessionDesc> m_rooms;
     bool m_roomsReceived = false;

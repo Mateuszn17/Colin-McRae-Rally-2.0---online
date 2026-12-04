@@ -31,3 +31,10 @@ add_executable(host_check_test tests/host_check_test.cpp)
 set_target_properties(host_check_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 target_link_libraries(host_check_test PRIVATE cmr2_net)
 add_test(NAME host_check COMMAND host_check_test)
+
+# Direct connections between players (car states without the server).
+add_executable(direct_test tests/direct_test.cpp)
+set_target_properties(direct_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+target_link_libraries(direct_test PRIVATE cmr2_net)
+add_test(NAME direct COMMAND direct_test)
+set_tests_properties(direct PROPERTIES TIMEOUT 120)

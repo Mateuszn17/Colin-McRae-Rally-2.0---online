@@ -24,6 +24,8 @@ i rozmawia z grą jej własnym protokołem LAN, a z serwerem protokołem CMR2 On
 
 Wiadomości gry z serwera przechodzą przez ten sam filtr co w `dinput.dll` (`game_messages.cpp`).
 Mostek łączy się z serwerem tylko wtedy, gdy gra używa sieci, i rozłącza się minutę później.
+Stany aut idą prosto do innych graczy (mostków i gier na Windows), gdy routery na to pozwalają —
+połączenia bezpośrednie z `cmr2-online` (`docs/wersja-1.0.md`); `[bridge] direct = 0` wyłącza.
 
 Wymaga serwera CMR2 Online **1.0** (pokoje „gospodarz sprawdza hasło” dla gier zakładanych w
 OpenCMR2).

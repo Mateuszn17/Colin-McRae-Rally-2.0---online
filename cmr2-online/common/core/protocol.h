@@ -48,6 +48,9 @@ enum class Op : uint8_t {
     SetSessionDesc = 9, // SessionDesc (with password); host only
     Data = 10,          // u32 from, u32 to, blob (channel = guaranteed or not)
     JoinVerdict = 11,   // u32 token, u8 accepted   (host of a "host checks" room, answer to JoinCheck)
+    DirectHello = 12,   // u16 local port, u8 n, u32 address[n]   (direct connections: see below)
+    DataSkip = 13,      // u32 from, u32 to, u8 n, u32 client[n], blob   (Data, but not to these clients)
+    PeerStatus = 14,    // u32 client, u8 direct, u16 rtt ms        (for the server's window)
 
     // server -> client
     Welcome = 64,       // u16 version, u32 client id
@@ -65,6 +68,8 @@ enum class Op : uint8_t {
     RoomLost = 76,      // u32 Reason                    -> DPSYS_SESSIONLOST
     JoinCheck = 77,     // u32 token, u32 client, str password   (to the host of a "host checks" room)
     MemberLeft = 78,    // u32 client                            (to the host of a "host checks" room)
+    PeerAddress = 79,   // u32 client, u32 key lo, u32 key hi, u8 n, (u32 address, u16 port)[n]
+    PeerGone = 80,      // u32 client
 };
 
 // Extensions (version 1, optional fields at the end of a message; older
@@ -76,6 +81,24 @@ enum class Op : uint8_t {
 // session keeps the password, so the server asks the host whether a joining
 // machine may come in.
 constexpr uint8_t kRoomHostChecks = 0x01;
+
+// Direct connections between players (extension of version 1):
+//   Welcome     ... u8 features   kFeatureDirect: the server introduces players to each other
+//   RoomJoined  ... u16 n, u32 owner[n]   client ids owning the listed players
+// A client that wants direct connections answers Welcome with DirectHello (its
+// socket's port and its addresses in private networks). For every two such
+// clients in one room the server sends each a PeerAddress of the other: the
+// addresses to try (the one the server sees, plus the private ones when both
+// are behind the same public address) and a random key shared by the pair.
+// The clients then send each other UDP datagrams from the socket they use for
+// the server (NAT hole punching), see DirectPacket in client_session.cpp. Once
+// a peer answers, unreliable game data (car states) goes to it directly and the
+// rest to the server with DataSkip; everything reliable stays on the server.
+// PeerGone ends a pair (a client left the room). Addresses are IPv4 in ENet's
+// form (network byte order), written with U32 like any other number.
+constexpr uint8_t kFeatureDirect = 0x01;
+constexpr uint8_t kDirectMagic[4] = {'C', '2', 'O', 'D'}; // first bytes of a direct datagram
+constexpr size_t kMaxDirectAddresses = 8;
 
 enum class Reason : uint32_t {
     None = 0,

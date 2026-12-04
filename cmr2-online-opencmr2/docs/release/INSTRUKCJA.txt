@@ -32,6 +32,10 @@ Gdy coś nie działa: dopisz "verbose = 1" w sekcji [bridge] pliku
   launchctl kickstart -k gui/$(id -u)/cmr2online.bridge
 - dziennik pokaże też połączenia gry i ruch co 5 s (ponowna instalacja to wyłącza).
 
+Stany aut idą prosto do innych graczy, gdy routery na to pozwalają (mniejsze
+opóźnienie; gracze w pokoju widzą wtedy nawzajem swoje adresy IP). Wszystko przez
+serwer: dopisz "direct = 0" w sekcji [bridge] cmr2online-bridge.ini (jak wyżej).
+
 Zmiana serwera: uruchom instalator ponownie i wpisz nowy adres.
 Odinstalowanie: instalator -> "Odinstaluj" (usuwa mostek, agenta i wpis peers).
 

@@ -768,8 +768,12 @@ private:
 
     static std::unique_ptr<ClientSession> NewSession(std::unique_ptr<Link> link)
     {
-        return std::make_unique<ClientSession>(std::move(link), proto::ClientKind::OriginalGame,
-                                               ToGuid(GUID_CMR2Application));
+        auto session = std::make_unique<ClientSession>(std::move(link), proto::ClientKind::OriginalGame,
+                                                       ToGuid(GUID_CMR2Application));
+        // Car states straight to the other players when the routers allow it.
+        session->EnableDirect(Config().directConnections);
+        session->SetLog([](const std::string &line) { Log_Write("net: %s", line.c_str()); });
+        return session;
     }
 
     HRESULT Connected(std::unique_ptr<ClientSession> session)
