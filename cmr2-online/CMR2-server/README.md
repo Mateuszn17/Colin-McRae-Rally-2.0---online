@@ -1,0 +1,70 @@
+# CMR2 Server
+
+Serwer CMR2 Online: jeden proces, **jeden port UDP** (domyślnie **28700**), wiele pokojów.
+Gry łączą się z nim przez rozszerzenie z `CMR2-multiplayer-extension`; cały ruch gry idzie
+przez serwer (serwer przekazuje dane między graczami pokoju).
+
+## cmr2-server.exe (okno)
+
+- **Port UDP** — pole u góry. „Zatrzymaj serwer” → wpisz inny port → „Uruchom serwer”; port
+  zapisuje się w `cmr2-server.ini`.
+- **Informacje**: adresy, które wpisują gracze; liczba klientów (w grach / w poczekalni), pokoi
+  (w tym z odcinkiem w toku) i graczy; **obciążenie sieci** (kB/s i pakiety/s w obie strony,
+  razem od startu); rodzaj połączeń gier (na razie zawsze „przez serwer”).
+- **Pokoje i poczekalnia** — drzewo: poczekalnia (połączeni, poza grą) i każdy pokój z nazwą,
+  hasłem tak/nie, liczbą graczy, stanem (czeka na graczy / zamknięty dla nowych / odcinek w
+  toku) i graczami (z gospodarzem).
+- **Podłączeni klienci** — id, nick (znany od pierwszego wejścia do gry), gdzie jest, rodzaj
+  połączenia, ping, straty pakietów, ruch, czas połączenia, adres.
+- **Dziennik** — to samo co w `cmr2-server.log` obok programu.
+- **Zamknięcie okna (X)** chowa je do zasobnika; serwer działa dalej. Ikona w zasobniku:
+  klik — pokaż okno; prawy przycisk — „Uruchamiaj razem z Windows”, ustawienia, folder z logiem,
+  „Zakończ serwer”.
+- Drugie uruchomienie pokazuje okno już działającego serwera (jeden serwer na komputer).
+- **Język** (pole w prawym górnym rogu): polski / English. Domyślnie polski przy polskim Windows,
+  angielski przy każdym innym; wybór zapisuje się w `cmr2-server.ini` (`[ui] language=`).
+- `--tray` — start od razu w zasobniku (tak uruchamia go Windows przy opcji autostartu).
+
+## cmr2-server-console.exe (bez okna)
+
+Ten sam serwer w konsoli, dla komputerów bez pulpitu (później także Linux):
+`cmr2-server-console [--port N] [--bind ADRES] [--config PLIK]`, Ctrl+C kończy.
+
+## cmr2-server.ini
+
+Tworzony przy pierwszym starcie obok programu:
+
+```
+[server]
+port=28700        ; port UDP
+bind=             ; adres karty sieciowej (puste = wszystkie)
+max_clients=64    ; ile gier (komputerów) naraz
+max_rooms=32      ; ile pokojów naraz
+
+[ui]
+language=         ; pl / en; puste = język Windows
+```
+
+## Udostępnienie w internecie
+
+Najpierw przeczytaj [docs/BEZPIECZENSTWO.md](../docs/BEZPIECZENSTWO.md): co serwer chroni (limity,
+blokady adresów, filtr wiadomości gry) i jak go bezpiecznie uruchomić (zwykły użytkownik, tylko
+port UDP, bez DMZ).
+
+1. Zapora Windows: przy pierwszym starcie zezwól w oknie Windows albo dodaj regułę
+   (PowerShell jako administrator):
+   `New-NetFirewallRule -DisplayName "CMR2 Online" -Direction Inbound -Protocol UDP -LocalPort 28700 -Action Allow`
+2. Router: przekieruj port **UDP 28700** na adres tego komputera w sieci lokalnej.
+3. Gracze wpisują publiczny adres routera (albo nazwę domeny), z `:port`, jeśli inny niż 28700.
+
+## Kod
+
+| Plik | Co robi |
+| --- | --- |
+| `src/main_gui.cpp` | okno, zasobnik, autostart |
+| `src/main_console.cpp` | wersja konsolowa |
+| `src/server_runner.*` | serwer w osobnym wątku, kopia stanu dla okna co 0,5 s |
+| `src/server_settings.*` | `cmr2-server.ini`, adresy komputera |
+| `../common/core/server_core.*` | pokoje, gracze, hasła, migracja gospodarza, `Describe()` dla okna |
+| `../common/net/enet_server.*` | ENet: połączenia, ping, straty, ruch |
+| `res/` | ikona (`common/tools/make_icons.py`), wersja, manifest |

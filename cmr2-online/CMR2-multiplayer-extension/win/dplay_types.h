@@ -1,0 +1,195 @@
+// Minimal DirectPlay 4 declarations (DirectX 6 era, ANSI interfaces).
+//
+// The Windows SDK no longer ships dplay.h / dplobby.h. Only what the logging
+// wrappers need is declared here; layouts follow the documented DirectPlay ABI
+// and the GUIDs were read from CMR2.exe itself (see docs in PROJEKT.md).
+#pragma once
+
+#include <windows.h>
+
+typedef DWORD DPID;
+typedef DPID *LPDPID;
+
+// {D1EB6D20-8923-11D0-9D97-00A0C90A43CB}
+static const GUID CLSID_DirectPlay_ = {0xD1EB6D20, 0x8923, 0x11D0, {0x9D, 0x97, 0x00, 0xA0, 0xC9, 0x0A, 0x43, 0xCB}};
+// {2FE8F810-B2A5-11D0-A787-0000F803ABFC}
+static const GUID CLSID_DirectPlayLobby_ = {0x2FE8F810, 0xB2A5, 0x11D0, {0xA7, 0x87, 0x00, 0x00, 0xF8, 0x03, 0xAB, 0xFC}};
+// {0AB1C531-4745-11D1-A7A1-0000F803ABFC}
+static const GUID IID_IDirectPlay4A_ = {0x0AB1C531, 0x4745, 0x11D1, {0xA7, 0xA1, 0x00, 0x00, 0xF8, 0x03, 0xAB, 0xFC}};
+// {2DB72491-652C-11D1-A7A8-0000F803ABFC}
+static const GUID IID_IDirectPlayLobby3A_ = {0x2DB72491, 0x652C, 0x11D1, {0xA7, 0xA8, 0x00, 0x00, 0xF8, 0x03, 0xAB, 0xFC}};
+// Colin McRae Rally 2.0 application GUID {1BFF2D87-4CB7-11D2-B14C-0060084E01E0}
+static const GUID GUID_CMR2Application = {0x1BFF2D87, 0x4CB7, 0x11D2, {0xB1, 0x4C, 0x00, 0x60, 0x08, 0x4E, 0x01, 0xE0}};
+
+#define DPID_SYSMSG 0
+#define DPID_ALLPLAYERS 0
+#define DPID_SERVERPLAYER 1
+
+struct DPNAME {
+    DWORD dwSize;
+    DWORD dwFlags;
+    LPSTR lpszShortNameA;
+    LPSTR lpszLongNameA;
+};
+typedef DPNAME *LPDPNAME;
+typedef const DPNAME *LPCDPNAME;
+
+struct DPSESSIONDESC2 {
+    DWORD dwSize;
+    DWORD dwFlags;
+    GUID guidInstance;
+    GUID guidApplication;
+    DWORD dwMaxPlayers;
+    DWORD dwCurrentPlayers;
+    LPSTR lpszSessionNameA;
+    LPSTR lpszPasswordA;
+    DWORD dwReserved1;
+    DWORD dwReserved2;
+    DWORD dwUser1;
+    DWORD dwUser2;
+    DWORD dwUser3;
+    DWORD dwUser4;
+};
+typedef DPSESSIONDESC2 *LPDPSESSIONDESC2;
+typedef const DPSESSIONDESC2 *LPCDPSESSIONDESC2;
+static_assert(sizeof(DPSESSIONDESC2) == 80, "DPSESSIONDESC2 layout");
+
+// Callbacks (DirectPlay uses FAR PASCAL == __stdcall).
+typedef BOOL(__stdcall *LPDPENUMSESSIONSCALLBACK2)(LPCDPSESSIONDESC2 desc, LPDWORD timeout, DWORD flags, LPVOID ctx);
+typedef BOOL(__stdcall *LPDPENUMPLAYERSCALLBACK2)(DPID id, DWORD playerType, LPCDPNAME name, DWORD flags, LPVOID ctx);
+typedef BOOL(__stdcall *LPDPENUMCONNECTIONSCALLBACK)(const GUID *guidSP, LPVOID connection, DWORD connectionSize,
+                                                     LPCDPNAME name, DWORD flags, LPVOID ctx);
+
+#define DPESC_TIMEDOUT 0x00000001
+
+// Open flags
+#define DPOPEN_JOIN 0x00000001
+#define DPOPEN_CREATE 0x00000002
+#define DPOPEN_RETURNSTATUS 0x00000080
+
+// Send flags
+#define DPSEND_GUARANTEED 0x00000001
+
+// Receive flags
+#define DPRECEIVE_ALL 0x00000001
+#define DPRECEIVE_TOPLAYER 0x00000002
+#define DPRECEIVE_FROMPLAYER 0x00000004
+#define DPRECEIVE_PEEK 0x00000008
+
+// EnumSessions flags
+#define DPENUMSESSIONS_AVAILABLE 0x00000001
+#define DPENUMSESSIONS_ALL 0x00000002
+#define DPENUMSESSIONS_ASYNC 0x00000010
+#define DPENUMSESSIONS_STOPASYNC 0x00000020
+#define DPENUMSESSIONS_PASSWORDREQUIRED 0x00000040
+#define DPENUMSESSIONS_RETURNSTATUS 0x00000080
+
+// System message types (first DWORD of a message from DPID_SYSMSG)
+#define DPSYS_CREATEPLAYERORGROUP 0x0003
+#define DPSYS_DESTROYPLAYERORGROUP 0x0005
+#define DPSYS_ADDPLAYERTOGROUP 0x0007
+#define DPSYS_DELETEPLAYERFROMGROUP 0x0021
+#define DPSYS_SESSIONLOST 0x0031
+#define DPSYS_HOST 0x0101
+#define DPSYS_SETPLAYERORGROUPDATA 0x0102
+#define DPSYS_SETPLAYERORGROUPNAME 0x0103
+#define DPSYS_SETSESSIONDESC 0x0104
+#define DPSYS_ADDGROUPTOGROUP 0x0105
+#define DPSYS_DELETEGROUPFROMGROUP 0x0106
+#define DPSYS_SECUREMESSAGE 0x0107
+#define DPSYS_STARTSESSION 0x0108
+#define DPSYS_CHAT 0x0109
+#define DPSYS_SETGROUPOWNER 0x010A
+#define DPSYS_SENDCOMPLETE 0x010D
+
+struct DPMSG_CREATEPLAYERORGROUP {
+    DWORD dwType;
+    DWORD dwPlayerType;
+    DPID dpId;
+    DWORD dwCurrentPlayers;
+    LPVOID lpData;
+    DWORD dwDataSize;
+    DPNAME dpnName;
+    DPID dpIdParent;
+    DWORD dwFlags;
+};
+
+struct DPMSG_DESTROYPLAYERORGROUP {
+    DWORD dwType;
+    DWORD dwPlayerType;
+    DPID dpId;
+    LPVOID lpLocalData;
+    DWORD dwLocalDataSize;
+    LPVOID lpRemoteData;
+    DWORD dwRemoteDataSize;
+    DPNAME dpnName;
+    DPID dpIdParent;
+    DWORD dwFlags;
+};
+
+struct DPMSG_SETPLAYERORGROUPDATA {
+    DWORD dwType;
+    DWORD dwPlayerType;
+    DPID dpId;
+    LPVOID lpData;
+    DWORD dwDataSize;
+};
+
+struct DPMSG_SETSESSIONDESC {
+    DWORD dwType;
+    DPSESSIONDESC2 dpDesc;
+};
+
+struct DPMSG_HOST {
+    DWORD dwType;
+};
+
+// Session flags (DPSESSIONDESC2::dwFlags)
+#define DPSESSION_NEWPLAYERSDISABLED 0x00000001
+#define DPSESSION_MIGRATEHOST 0x00000004
+#define DPSESSION_NOMESSAGEID 0x00000008
+#define DPSESSION_JOINDISABLED 0x00000020
+#define DPSESSION_KEEPALIVE 0x00000040
+#define DPSESSION_PASSWORDREQUIRED 0x00000400
+#define DPSESSION_DIRECTPLAYPROTOCOL 0x00002000
+
+#define DPPLAYERTYPE_GROUP 0x00000000
+#define DPPLAYERTYPE_PLAYER 0x00000001
+
+// SetPlayerData flags
+#define DPSET_REMOTE 0x00000000
+#define DPSET_LOCAL 0x00000001
+#define DPSET_GUARANTEED 0x00000002
+
+// EnumConnections callback flags
+#define DPCONNECTION_DIRECTPLAY 0x00000001
+
+// DirectPlay address elements: {GUID type, DWORD size, data}.
+// {1318F560-912C-11D0-9DAA-00A0C90A43CB}
+static const GUID DPAID_TotalSize_ = {0x1318F560, 0x912C, 0x11D0, {0x9D, 0xAA, 0x00, 0xA0, 0xC9, 0x0A, 0x43, 0xCB}};
+// {07D916C0-E0AF-11CF-9C4E-00A0C905425E}
+static const GUID DPAID_ServiceProvider_ = {0x07D916C0, 0xE0AF, 0x11CF, {0x9C, 0x4E, 0x00, 0xA0, 0xC9, 0x05, 0x42, 0x5E}};
+
+#define DP_OK S_OK
+#define MAKE_DPHRESULT(code) ((HRESULT)(0x88770000u | (code)))
+#define DPERR_ALREADYINITIALIZED MAKE_DPHRESULT(5)
+#define DPERR_ACCESSDENIED MAKE_DPHRESULT(10)
+#define DPERR_BUFFERTOOSMALL MAKE_DPHRESULT(30)
+#define DPERR_CANTCREATEPLAYER MAKE_DPHRESULT(60)
+#define DPERR_CANTCREATESESSION MAKE_DPHRESULT(70)
+#define DPERR_INVALIDFLAGS MAKE_DPHRESULT(120)
+#define DPERR_INVALIDOBJECT MAKE_DPHRESULT(130)
+#define DPERR_INVALIDPLAYER MAKE_DPHRESULT(150)
+#define DPERR_NOCONNECTION MAKE_DPHRESULT(170)
+#define DPERR_NOMESSAGES MAKE_DPHRESULT(190)
+#define DPERR_NOSESSIONS MAKE_DPHRESULT(210)
+#define DPERR_SENDTOOBIG MAKE_DPHRESULT(230)
+#define DPERR_TIMEOUT MAKE_DPHRESULT(240)
+#define DPERR_SESSIONLOST MAKE_DPHRESULT(310)
+#define DPERR_UNINITIALIZED MAKE_DPHRESULT(320)
+#define DPERR_NONEWPLAYERS MAKE_DPHRESULT(330)
+#define DPERR_INVALIDPASSWORD MAKE_DPHRESULT(340)
+#define DPERR_CONNECTIONLOST MAKE_DPHRESULT(360)
+#define DPERR_UNSUPPORTED E_NOTIMPL
+#define DPERR_INVALIDPARAMS E_INVALIDARG
+#define DPERR_OUTOFMEMORY E_OUTOFMEMORY

@@ -1,0 +1,42 @@
+﻿CMR2 Online 1.0 - instrukcja
+============================
+(English: INSTRUCTIONS.txt)
+
+SERWER (komputer, który będzie serwerem)
+1. Skopiuj folder "server" w dowolne miejsce, np. C:\CMR2Online.
+2. Uruchom cmr2-server.exe. Gdy Windows zapyta o zaporę - zezwól (sieć prywatna,
+   a jeśli serwer ma być widoczny z internetu - także publiczna).
+3. W oknie widać port (domyślnie UDP 28700) i adresy, które wpisują gracze.
+   Inny port: "Zatrzymaj serwer", wpisz port, "Uruchom serwer".
+4. Z internetu: na routerze przekieruj port UDP (28700) na adres tego komputera
+   w sieci lokalnej; gracze wpisują publiczny adres routera (albo nazwę domeny).
+   Reguła zapory ręcznie (PowerShell jako administrator):
+   New-NetFirewallRule -DisplayName "CMR2 Online" -Direction Inbound -Protocol UDP -LocalPort 28700 -Action Allow
+5. Krzyżyk chowa okno do zasobnika - serwer działa dalej. Wyłączenie: prawy
+   przycisk na ikonie -> "Zakończ serwer". Tam też "Uruchamiaj razem z Windows".
+   Bez okna (np. na serwerze bez pulpitu): cmr2-server-console.exe.
+   Log: cmr2-server.log obok programu.
+   Język okna (polski / English): pole w prawym górnym rogu.
+
+   Bezpieczeństwo: uruchamiaj serwer jako zwykły użytkownik, otwieraj tylko port
+   UDP, nie używaj strefy DMZ routera. Sprawdzenie plików: SHA256SUMS.txt
+   (PowerShell: Get-FileHash .\server\cmr2-server.exe). Szczegóły:
+   docs/BEZPIECZENSTWO.md w repozytorium projektu.
+
+GRACZ (każdy komputer z grą)
+1. Uruchom player\cmr2online-updater.exe (język: pole w prawym górnym rogu).
+2. Wskaż folder gry (ten z CMR2.exe). Zaznacz, co zainstalować:
+   - Rozszerzenie multiplayer CMR2 Online (potrzebne do gry przez serwer),
+   - SilentPatch (Windows 10/11, obraz panoramiczny, bez płyty),
+   - dgVoodoo 2 (grafika przez DirectX 11).
+   Opcjonalnie wpisz adres serwera. Kliknij "Zainstaluj / aktualizuj".
+   Oryginalne pliki trafiają do folderu "CMR2Online-kopia" w folderze gry;
+   "Przywróć oryginalne pliki" cofa wszystko.
+3. W grze: Wiele graczy -> "Serwer CMR2 Online" -> adres serwera -> utwórz grę
+   albo wybierz grę z listy i wpisz hasło.
+   Log rozszerzenia: cmr2net_*.log w folderze gry.
+   Ustawiaj hasło na pokój i graj ze znajomymi.
+
+Skąd są dodatki i gdzie ich nowe wersje:
+- SilentPatch (Silent / CookiePLMonster): https://github.com/CookiePLMonster/SilentPatchCMR2
+- dgVoodoo 2 (Dege): http://dege.freeweb.hu/  i  https://github.com/dege-diosg/dgVoodoo2/releases

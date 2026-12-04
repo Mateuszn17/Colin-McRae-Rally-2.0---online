@@ -1,0 +1,42 @@
+﻿CMR2 Online 1.0 - instructions
+==============================
+(Polski: INSTRUKCJA.txt)
+
+SERVER (the computer that will be the server)
+1. Copy the "server" folder anywhere, e.g. C:\CMR2Online.
+2. Run cmr2-server.exe. When Windows asks about the firewall, allow it (private
+   network, and public too if the server should be reachable from the internet).
+3. The window shows the port (default UDP 28700) and the addresses players type.
+   Another port: "Stop server", type the port, "Start server".
+4. From the internet: on the router forward the UDP port (28700) to this
+   computer's local address; players type the router's public address (or a
+   domain name). Firewall rule by hand (PowerShell as administrator):
+   New-NetFirewallRule -DisplayName "CMR2 Online" -Direction Inbound -Protocol UDP -LocalPort 28700 -Action Allow
+5. The X button hides the window to the notification area - the server keeps
+   running. To turn it off: right-click the icon -> "Exit server". The same menu
+   has "Start with Windows". Without a window (e.g. a server without a desktop):
+   cmr2-server-console.exe. Log: cmr2-server.log next to the program.
+   Window language (Polski / English): field at the top right.
+
+   Security: run the server as a normal user, open only the UDP port, do not
+   use the router's DMZ. File check: SHA256SUMS.txt
+   (PowerShell: Get-FileHash .\server\cmr2-server.exe). Details:
+   docs/BEZPIECZENSTWO.md in the project repository.
+
+PLAYER (every computer with the game)
+1. Run player\cmr2online-updater.exe (language: field at the top right).
+2. Choose the game folder (the one with CMR2.exe). Tick what to install:
+   - CMR2 Online multiplayer extension (needed to play through the server),
+   - SilentPatch (Windows 10/11, widescreen, no CD),
+   - dgVoodoo 2 (graphics through DirectX 11).
+   Optionally type the server address. Click "Install / update".
+   The original files go to the "CMR2Online-kopia" folder in the game folder;
+   "Restore original files" undoes everything.
+3. In the game: Multiplayer -> "Serwer CMR2 Online" -> server address -> create
+   a game, or pick a game from the list and type its password.
+   Extension log: cmr2net_*.log in the game folder.
+   Set a password on your room and play with people you know.
+
+Where the add-ons come from and where to get newer versions:
+- SilentPatch (Silent / CookiePLMonster): https://github.com/CookiePLMonster/SilentPatchCMR2
+- dgVoodoo 2 (Dege): http://dege.freeweb.hu/  and  https://github.com/dege-diosg/dgVoodoo2/releases

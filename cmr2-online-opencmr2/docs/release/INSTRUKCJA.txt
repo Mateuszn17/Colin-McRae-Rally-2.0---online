@@ -1,0 +1,41 @@
+CMR2 Online dla OpenCMR2 (macOS) - instrukcja
+=============================================
+(English: INSTRUCTIONS.txt)
+
+Łączy OpenCMR2 (oficjalny albo wersję z lobby) z serwerem CMR2 Online. Gry z
+serwera pojawiają się w grze sieciowej OpenCMR2, a gry zakładane w OpenCMR2 są
+widoczne na serwerze - także dla graczy oryginalnej gry na Windows (z
+aktualizatorem CMR2 Online). Gra i jej pliki nie są zmieniane.
+
+Wymagania: OpenCMR2 dla macOS (uruchomiony choć raz), macOS 11 lub nowszy,
+adres serwera CMR2 Online.
+
+INSTALACJA / AKTUALIZACJA
+1. Rozpakuj paczkę. Przy pierwszym uruchomieniu pobranego pliku macOS go blokuje:
+   kliknij "Install CMR2 Online.command" prawym przyciskiem -> Otwórz -> Otwórz
+   (albo w Terminalu: xattr -dr com.apple.quarantine "CMR2 Online for OpenCMR2").
+2. W oknie wybierz "Zainstaluj / aktualizuj" i wpisz adres serwera.
+3. Uruchom OpenCMR2 jak zwykle (aplikacją, launcherem, z Terminala),
+   wybierz grę sieciową "Internet / LAN (UDP)": gry z serwera są na liście,
+   dołączasz z hasłem jak w LAN. Gra założona przez Ciebie pojawi się na
+   serwerze; hasło sprawdza Twoja gra.
+
+Co robi instalator:
+- kopiuje mostek do ~/Library/Application Support/CMR2 Online/ i uruchamia go w
+  tle (LaunchAgent "cmr2online.bridge", start przy logowaniu). Mostek łączy się
+  z serwerem tylko wtedy, gdy gra używa sieci;
+- w ~/Library/Application Support/OpenCMR2/opencmr2.ini dopisuje w sekcji [net]
+  peers = 127.0.0.1:28710 (reszta pliku bez zmian, kopia: opencmr2.ini.before-cmr2online).
+Dziennik mostka: ~/Library/Logs/CMR2 Online/bridge.log
+Gdy coś nie działa: dopisz "verbose = 1" w sekcji [bridge] pliku
+~/Library/Application Support/CMR2 Online/cmr2online-bridge.ini i uruchom w Terminalu
+  launchctl kickstart -k gui/$(id -u)/cmr2online.bridge
+- dziennik pokaże też połączenia gry i ruch co 5 s (ponowna instalacja to wyłącza).
+
+Zmiana serwera: uruchom instalator ponownie i wpisz nowy adres.
+Odinstalowanie: instalator -> "Odinstaluj" (usuwa mostek, agenta i wpis peers).
+
+Uwagi:
+- Kody gier (lobby) działają dalej; instalator nie rusza ustawień lobby / relay.
+- Ustawiaj hasło na pokój i graj ze znajomymi (szczegóły w opisie bezpieczeństwa
+  projektu CMR2 Online).

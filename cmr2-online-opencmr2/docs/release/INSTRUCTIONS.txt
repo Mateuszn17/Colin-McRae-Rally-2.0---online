@@ -1,0 +1,43 @@
+CMR2 Online for OpenCMR2 (macOS) - instructions
+===============================================
+(Polski: INSTRUKCJA.txt)
+
+Connects OpenCMR2 (the official one or the lobby version) to a CMR2 Online
+server. The server's games show up in OpenCMR2's network game, and games hosted
+in OpenCMR2 are visible on the server - also to players of the original game on
+Windows (with the CMR2 Online updater). The game and its files are not changed.
+
+Requirements: OpenCMR2 for macOS (started at least once), macOS 11 or later,
+the address of a CMR2 Online server.
+
+INSTALL / UPDATE
+1. Unzip the package. macOS blocks a downloaded file the first time: right-click
+   "Install CMR2 Online.command" -> Open -> Open
+   (or in Terminal: xattr -dr com.apple.quarantine "CMR2 Online for OpenCMR2").
+2. In the window choose "Install / update" and type the server address.
+3. Start OpenCMR2 as usual (the app, a launcher, Terminal) and choose the
+   network game "Internet / LAN (UDP)": the server's games are in the list, you
+   join with a password as on a LAN. A game you host appears on the server;
+   your game checks its password.
+
+What the installer does:
+- copies the bridge to ~/Library/Application Support/CMR2 Online/ and runs it in
+  the background (LaunchAgent "cmr2online.bridge", started at login). The bridge
+  connects to the server only while the game uses the network;
+- in ~/Library/Application Support/OpenCMR2/opencmr2.ini it adds, in [net],
+  peers = 127.0.0.1:28710 (the rest of the file unchanged, copy:
+  opencmr2.ini.before-cmr2online).
+Bridge log: ~/Library/Logs/CMR2 Online/bridge.log
+When something does not work: add "verbose = 1" in the [bridge] section of
+~/Library/Application Support/CMR2 Online/cmr2online-bridge.ini and run in Terminal
+  launchctl kickstart -k gui/$(id -u)/cmr2online.bridge
+- the log then also shows the game's connections and the traffic every 5 s
+(installing again turns it off).
+
+Another server: run the installer again and type the new address.
+Uninstall: installer -> "Uninstall" (removes the bridge, the agent and the peers entry).
+
+Notes:
+- Game codes (lobby) keep working; the installer leaves the lobby /
+  relay settings alone.
+- Set a password on your room and play with people you know.

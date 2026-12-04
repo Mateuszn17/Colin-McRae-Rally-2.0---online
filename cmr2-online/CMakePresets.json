@@ -1,0 +1,37 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "windows-x86",
+      "displayName": "Windows x86 (32-bit, as CMR2.exe): game DLLs, server, all tests",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/windows-x86",
+      "architecture": { "value": "x86", "strategy": "external" },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_C_COMPILER": "cl",
+        "CMAKE_CXX_COMPILER": "cl"
+      }
+    },
+    {
+      "name": "windows-x64",
+      "displayName": "Windows x64: cmr2-server.exe and portable tests",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/windows-x64",
+      "architecture": { "value": "x64", "strategy": "external" },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_C_COMPILER": "cl",
+        "CMAKE_CXX_COMPILER": "cl"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "windows-x86", "configurePreset": "windows-x86" },
+    { "name": "windows-x64", "configurePreset": "windows-x64" }
+  ],
+  "testPresets": [
+    { "name": "windows-x86", "configurePreset": "windows-x86", "output": { "outputOnFailure": true } },
+    { "name": "windows-x64", "configurePreset": "windows-x64", "output": { "outputOnFailure": true } }
+  ]
+}

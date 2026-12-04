@@ -1,0 +1,19 @@
+# Text files are stored with LF; scripts that run on macOS / Linux must keep LF
+# even when checked out on Windows, batch files CRLF.
+* text=auto
+*.sh       text eol=lf
+*.command  text eol=lf
+*.py       text eol=lf
+*.yml      text eol=lf
+*.bat      text eol=crlf
+*.ps1      text eol=crlf
+
+# Third-party programs and resources embedded in the updater
+*.exe  binary
+*.dll  binary
+*.ico  binary
+*.png  binary
+*.zip  binary
+
+# SilentPatch / dgVoodoo files are copied into the game byte for byte (no line-ending changes)
+cmr2-online/CMR2-multiplayer-extension/third_party/** -text

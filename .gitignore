@@ -1,0 +1,6 @@
+# Each project has its own .gitignore (build/, dist/, logs); these are for the whole repository.
+.DS_Store
+Thumbs.db
+.vs/
+.vscode/
+*.log

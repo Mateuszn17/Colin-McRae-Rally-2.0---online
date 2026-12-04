@@ -1,0 +1,26 @@
+# CMR2 Online server.
+#   cmr2-server.exe          - window + notification area icon (Windows)
+#   cmr2-server-console.exe  - the same server without a window (headless, later Linux)
+add_library(cmr2_server_app STATIC src/server_settings.cpp src/server_runner.cpp)
+target_include_directories(cmr2_server_app PUBLIC src)
+target_link_libraries(cmr2_server_app PUBLIC cmr2_net)
+
+add_executable(cmr2-server-console src/main_console.cpp)
+target_link_libraries(cmr2-server-console PRIVATE cmr2_server_app)
+set_target_properties(cmr2-server-console PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+
+if(WIN32)
+    add_executable(cmr2-server WIN32 src/main_gui.cpp res/cmr2-server.rc res/cmr2-server.manifest)
+    target_link_libraries(cmr2-server PRIVATE cmr2_server_app cmr2_ui comctl32 shell32 advapi32 user32)
+    target_compile_definitions(cmr2-server PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
+    set_target_properties(cmr2-server PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+endif()
+
+if(MSVC)
+    foreach(t cmr2_server_app cmr2-server-console cmr2-server)
+        if(TARGET ${t})
+            target_compile_options(${t} PRIVATE /W4 /utf-8)
+            target_compile_definitions(${t} PRIVATE _CRT_SECURE_NO_WARNINGS)
+        endif()
+    endforeach()
+endif()

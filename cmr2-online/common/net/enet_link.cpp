@@ -1,0 +1,227 @@
+#include "enet_link.h"
+
+#include <enet/enet.h>
+
+#include <atomic>
+#include <chrono>
+#include <cctype>
+#include <cstdlib>
+#include <deque>
+#include <mutex>
+#include <thread>
+
+namespace cmr2 {
+
+bool EnsureEnet()
+{
+    static std::once_flag once;
+    static bool ok = false;
+    std::call_once(once, [] { ok = enet_initialize() == 0; });
+    return ok;
+}
+
+bool ParseServerAddress(const std::string &text, std::string &host, uint16_t &port)
+{
+    std::string s;
+    for (char c : text)
+        if (!std::isspace((unsigned char)c))
+            s += c;
+    if (s.empty())
+        return false;
+    port = kDefaultServerPort;
+    size_t colon = s.rfind(':');
+    if (colon != std::string::npos && s.find(':') == colon) { // one colon: host:port (no IPv6 yet)
+        std::string p = s.substr(colon + 1);
+        if (p.empty() || p.size() > 5 || p.find_first_not_of("0123456789") != std::string::npos)
+            return false;
+        long value = std::strtol(p.c_str(), nullptr, 10);
+        if (value < 1 || value > 65535)
+            return false;
+        port = uint16_t(value);
+        s = s.substr(0, colon);
+    } else if (colon != std::string::npos) {
+        return false;
+    }
+    if (s.empty() || s.size() > 253)
+        return false;
+    host = s;
+    return true;
+}
+
+namespace {
+
+class EnetLink final : public Link {
+public:
+    explicit EnetLink(std::string address) : m_address(std::move(address)) {}
+    ~EnetLink() override { Close(); }
+
+    bool Connect(std::string &error) override
+    {
+        if (m_thread.joinable())
+            return true;
+        std::string host;
+        uint16_t port;
+        if (!ParseServerAddress(m_address, host, port)) {
+            error = "not a server address: \"" + m_address + "\"";
+            return false;
+        }
+        if (!EnsureEnet()) {
+            error = "network initialization failed";
+            return false;
+        }
+        ENetAddress address = {};
+        address.port = port;
+        if (enet_address_set_host(&address, host.c_str()) != 0) { // DNS lookup (blocking)
+            error = "cannot find the address \"" + host + "\"";
+            return false;
+        }
+        m_host = enet_host_create(nullptr, 1, proto::kChannelCount, 0, 0);
+        if (!m_host) {
+            error = "cannot create a UDP socket";
+            return false;
+        }
+        // ENet allows 32 MB packets by default; the server's biggest (room list) is far smaller.
+        m_host->maximumPacketSize = 1024 * 1024;
+        m_host->maximumWaitingData = 4 * 1024 * 1024;
+        m_peer = enet_host_connect(m_host, &address, proto::kChannelCount, proto::kMagic);
+        if (!m_peer) {
+            enet_host_destroy(m_host);
+            m_host = nullptr;
+            error = "cannot start the connection";
+            return false;
+        }
+        char ip[64] = {};
+        enet_address_get_host_ip(&address, ip, sizeof(ip));
+        m_describe = host + ":" + std::to_string(port) + (host != ip ? std::string(" (") + ip + ")" : "");
+        m_stop = false;
+        m_thread = std::thread([this] { Run(); });
+        return true;
+    }
+
+    bool Connected() const override { return m_connected; }
+    bool Lost() const override { return m_lost; }
+
+    void Send(proto::Channel channel, Bytes &&data) override
+    {
+        std::lock_guard<std::mutex> lock(m_lock);
+        if (m_out.size() < 4096) // never grow without bound if the thread is stuck
+            m_out.push_back(Packet{channel, std::move(data)});
+    }
+
+    bool Poll(Packet &out) override
+    {
+        std::lock_guard<std::mutex> lock(m_lock);
+        if (m_in.empty())
+            return false;
+        out = std::move(m_in.front());
+        m_in.pop_front();
+        return true;
+    }
+
+    void Close() override
+    {
+        if (m_thread.joinable()) {
+            m_stop = true;
+            m_thread.join();
+        }
+    }
+
+    std::string Describe() const override { return m_describe.empty() ? m_address : m_describe; }
+
+private:
+    void Flush()
+    {
+        std::deque<Packet> out;
+        {
+            std::lock_guard<std::mutex> lock(m_lock);
+            out.swap(m_out);
+        }
+        for (Packet &p : out) {
+            enet_uint32 flags = p.channel == proto::kReliable ? ENET_PACKET_FLAG_RELIABLE : ENET_PACKET_FLAG_UNSEQUENCED;
+            ENetPacket *packet = enet_packet_create(p.data.data(), p.data.size(), flags);
+            if (packet && enet_peer_send(m_peer, p.channel, packet) != 0)
+                enet_packet_destroy(packet);
+        }
+    }
+
+    void Handle(const ENetEvent &event)
+    {
+        switch (event.type) {
+        case ENET_EVENT_TYPE_CONNECT:
+            m_connected = true;
+            break;
+        case ENET_EVENT_TYPE_DISCONNECT:
+            m_connected = false;
+            m_lost = true;
+            break;
+        case ENET_EVENT_TYPE_RECEIVE: {
+            Packet p;
+            p.channel = event.channelID == proto::kUnreliable ? proto::kUnreliable : proto::kReliable;
+            p.data.assign(event.packet->data, event.packet->data + event.packet->dataLength);
+            enet_packet_destroy(event.packet);
+            std::lock_guard<std::mutex> lock(m_lock);
+            if (m_in.size() < 65536)
+                m_in.push_back(std::move(p));
+            break;
+        }
+        default:
+            break;
+        }
+    }
+
+    void Run()
+    {
+        while (!m_stop && !m_lost) {
+            if (m_connected)
+                Flush();
+            ENetEvent event;
+            int r = enet_host_service(m_host, &event, 2);
+            while (r > 0) {
+                Handle(event);
+                r = enet_host_check_events(m_host, &event);
+            }
+            if (r < 0)
+                m_lost = true;
+        }
+        // Leaving: send what is queued (e.g. LeaveRoom), then disconnect politely.
+        if (m_connected && !m_lost) {
+            Flush();
+            enet_peer_disconnect_later(m_peer, 0);
+            auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
+            ENetEvent event;
+            while (std::chrono::steady_clock::now() < deadline && enet_host_service(m_host, &event, 10) >= 0) {
+                if (event.type == ENET_EVENT_TYPE_DISCONNECT)
+                    break;
+                if (event.type == ENET_EVENT_TYPE_RECEIVE)
+                    enet_packet_destroy(event.packet);
+            }
+        }
+        enet_peer_reset(m_peer);
+        enet_host_destroy(m_host);
+        m_host = nullptr;
+        m_peer = nullptr;
+        m_connected = false;
+        m_lost = true;
+    }
+
+    std::string m_address;
+    std::string m_describe;
+    ENetHost *m_host = nullptr;
+    ENetPeer *m_peer = nullptr;
+    std::thread m_thread;
+    std::atomic<bool> m_stop{false};
+    std::atomic<bool> m_connected{false};
+    std::atomic<bool> m_lost{false};
+    std::mutex m_lock;
+    std::deque<Packet> m_out;
+    std::deque<Packet> m_in;
+};
+
+} // namespace
+
+std::unique_ptr<Link> NewEnetLink(const std::string &address)
+{
+    return std::unique_ptr<Link>(new EnetLink(address));
+}
+
+} // namespace cmr2

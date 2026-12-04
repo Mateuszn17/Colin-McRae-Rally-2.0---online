@@ -1,0 +1,91 @@
+# Wersja 1.0 — serwer z oknem, aktualizator gry, polski i angielski
+
+Pierwsze wydanie do użytku: serwer na własnym komputerze, aktualizator dla graczy.
+
+## Co się zmieniło
+
+**Układ repozytorium** — trzy katalogi na trzy części projektu plus część wspólna:
+
+| Teraz | Wcześniej |
+| --- | --- |
+| `common/core`, `common/net`, `common/third_party/enet`, `common/tests` | `src/core`, `src/net`, `third_party/enet`, `tests/core_test`, `tests/net_test` |
+| `CMR2-server/src/main_console.cpp` (`cmr2-server-console.exe`) | `src/server/main.cpp` (`cmr2-server.exe`) |
+| `CMR2-server/src/main_gui.cpp` (`cmr2-server.exe`, nowe) | — |
+| `CMR2-multiplayer-extension/dinput` | `src/cmr2net` |
+| `CMR2-multiplayer-extension/win`, `tools/m0-probe`, `tests` | `src/win`, `src/m0`, `tests/cmr2net_test`, `tests/m0_probe_test` |
+| `CMR2-multiplayer-extension/updater` (nowe) | — |
+| `OpenCMR2-multiplayer-extension` (odsyłacz do `cmr2-online-opencmr2`) | — |
+
+**Serwer z oknem** ([CMR2-server/README.md](../CMR2-server/README.md)): pole portu z
+„Uruchom / Zatrzymaj”, klienci z nickami, pokoje i poczekalnia, ping, straty, obciążenie sieci,
+rodzaj połączeń, dziennik; chowanie do zasobnika, autostart z Windows. Rdzeń serwera dostał
+`Describe()` (stan dla okna), pamięta ostatni nick klienta i rozpoznaje „odcinek w toku” po
+stanach aut (wiadomość 0x0B w ostatnich 3 s).
+
+Połączenia gier są zawsze przez serwer: serwer przekazuje dane między graczami pokoju. Połączeń
+bezpośrednich (NAT hole punching jak w wersji z lobby) nie ma; przy ~32 B stanu auta 25 razy na
+sekundę na gracza obciążenie serwera jest małe (pokój 4 graczy: rząd 10–30 kB/s).
+
+**Aktualizator** ([CMR2-multiplayer-extension/README.md](../CMR2-multiplayer-extension/README.md)):
+rozszerzenie + SilentPatch + dgVoodoo jednym programem, z kopią zapasową i przywracaniem.
+SilentPatch i dgVoodoo są w repozytorium z opisem pochodzenia (`third_party/*/SKAD.md`).
+
+**Języki: polski i angielski** — w oknie serwera, w aktualizatorze i w okienku adresu w grze.
+Domyślnie polski, gdy Windows ma polski język interfejsu, w każdym innym przypadku angielski.
+Zmiana w polu wyboru (prawy górny róg okna):
+- serwer zapamiętuje ją w `cmr2-server.ini` (`[ui] language=pl|en`),
+- aktualizator w rejestrze użytkownika (`HKCU\Software\CMR2 Online`, `UpdaterLanguage`) i wpisuje
+  ją do `cmr2net.ini` gry (`[game] language=`), więc okienko adresu w grze mówi tym samym językiem.
+
+Dziennik serwera (`cmr2-server.log`) i logi rozszerzenia są zawsze po angielsku.
+
+**Bezpieczeństwo serwera z publicznym IP** ([BEZPIECZENSTWO.md](BEZPIECZENSTWO.md)): limity ENet i
+wiadomości na klienta, blokady adresów po nadużyciach, limit prób hasła, rozłączanie milczących
+klientów, dziennik z limitem rozmiaru, filtr wiadomości gry w serwerze i w `dinput.dll` (luki
+oryginalnej gry: indeksy międzyczasów/odcinków, czat), test `security`.
+
+**Serwer dla graczy OpenCMR2** — pokoje „gospodarz sprawdza hasło” dla mostka OpenCMR2 (osobny
+projekt `cmr2-online-opencmr2`, macOS). Gdy grę zakłada OpenCMR2, hasło zna tylko ta gra, więc
+serwer go nie przechowuje:
+
+- mostek zakłada pokój z opcją `kRoomHostChecks` (dodatkowy bajt na końcu `CreateRoom`);
+- gdy ktoś dołącza, serwer wysyła gospodarzowi `JoinCheck` (żeton, klient, podane hasło) i czeka na
+  `JoinVerdict` (najwyżej 5 s, potem odmowa); odmowy liczą się do limitu prób hasła jak zwykle;
+- gospodarz dostaje `MemberLeft`, gdy maszyna wychodzi, a `PlayerAdded` / `PlayerRemoved` mają na
+  końcu numer klienta-właściciela gracza;
+- gdy gospodarz takiego pokoju wyjdzie, pokój nie przyjmuje już nowych graczy (nikt inny nie zna
+  hasła), a gra trwa dalej dla obecnych.
+
+Nowe pola są na końcu wiadomości, a wersja protokołu się nie zmienia (1): `dinput.dll` ich nie
+potrzebuje i je pomija.
+Sprawdzone z prawdziwym OpenCMR2 dla Windows (wersja z lobby i oficjalna): dwie i trzy gry
+zakładają / znajdują / dołączają przez mostki i ten serwer i jadą odcinek razem
+(`cmr2-online-opencmr2/tests/game_check.py`).
+
+**Poprawka z testu M2** — po wyjściu z rajdu do menu gra porzuca obiekt DirectPlay bez
+`Release`; rozszerzenie zamyka wtedy jego połączenie z serwerem (wcześniej wisiało do końca gry).
+
+## Testy automatyczne
+
+| Test | Co sprawdza |
+| --- | --- |
+| `core`, `net` | jak w M2 |
+| `cmr2net` | jak w M2 + porzucony obiekt DirectPlay zamyka połączenie |
+| `updater` | instalacja na udawanym folderze gry, druga instalacja „bez zmian”, komunikaty po angielsku, plik używany przez grę, przywrócenie oryginałów |
+| `security` | limity, blokady, filtr wiadomości gry |
+| `host_check` | pokój „gospodarz sprawdza hasło”: złe hasło, brak odpowiedzi gospodarza, dobre hasło, właściciel gracza, wyjście maszyny, pokój po wyjściu gospodarza |
+| `m0_probe` | sonda M0 |
+
+Sprawdzone ręcznie: okno serwera z czterema klientami testowymi (dwa pokoje, poczekalnia,
+odcinek w toku), chowanie do zasobnika i przywracanie okna, okno aktualizatora — po polsku i po
+angielsku.
+
+## Paczka
+
+`dist/cmr2online-1.0.zip`:
+- `server\cmr2-server.exe` (z oknem), `server\cmr2-server-console.exe` — dla serwera,
+- `player\cmr2online-updater.exe` — dla każdego gracza (oryginalna gra),
+- `INSTRUKCJA.txt` (polski), `INSTRUCTIONS.txt` (angielski), `LICENSE-ENet.txt`.
+
+Nazwy folderów i plików są po angielsku, żeby jedna paczka pasowała dla wszystkich (język programów
+wybiera się w ich oknach). Gracze OpenCMR2 (macOS) mają osobną paczkę z projektu `cmr2-online-opencmr2`.
