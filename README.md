@@ -63,19 +63,7 @@ CMR2 Online pozwala grać przez internet bez VPN-ów i bez zmian w samej grze:
 
 ### Jak to działa
 
-```mermaid
-flowchart LR
-    subgraph W["Windows"]
-        G1["CMR2.exe"] --- D1["dinput.dll<br>(rozszerzenie)"]
-    end
-    subgraph M["macOS"]
-        G2["OpenCMR2"] --- B2["cmr2online-bridge<br>(mostek)"]
-    end
-    S["cmr2-server.exe<br>pokoje, gracze, hasła"]
-    D1 <-->|"UDP"| S
-    B2 <-->|"UDP"| S
-    D1 <-.->|"stany aut, bezpośrednio"| B2
-```
+<p align="center"><img src="docs/images/how-it-works-pl.svg" width="760" alt="Gra na Windows (CMR2.exe z dinput.dll) i OpenCMR2 na macOS (z mostkiem) łączą się z serwerem; stany aut idą między nimi bezpośrednio"></p>
 
 - **Rozszerzenie oryginalnej gry** (`dinput.dll` obok `CMR2.exe`) udaje DirectPlay, z którego gra
   korzysta w trybie wielu graczy. W menu pojawia się połączenie **„Serwer CMR2 Online”**: gra pyta o
@@ -146,19 +134,7 @@ network. CMR2 Online lets you play over the internet, with no VPN and no changes
 
 ### How it works
 
-```mermaid
-flowchart LR
-    subgraph W["Windows"]
-        G1["CMR2.exe"] --- D1["dinput.dll<br>(extension)"]
-    end
-    subgraph M["macOS"]
-        G2["OpenCMR2"] --- B2["cmr2online-bridge<br>(bridge)"]
-    end
-    S["cmr2-server.exe<br>rooms, players, passwords"]
-    D1 <-->|"UDP"| S
-    B2 <-->|"UDP"| S
-    D1 <-.->|"car states, direct"| B2
-```
+<p align="center"><img src="docs/images/how-it-works-en.svg" width="760" alt="The game on Windows (CMR2.exe with dinput.dll) and OpenCMR2 on macOS (with the bridge) connect to the server; car states go directly between them"></p>
 
 - **The original game's extension** (`dinput.dll` next to `CMR2.exe`) imitates DirectPlay, which the
   game uses for multiplayer. A **"Serwer CMR2 Online"** connection appears in the menu: the game asks

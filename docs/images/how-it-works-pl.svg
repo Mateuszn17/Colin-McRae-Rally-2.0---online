@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="330" viewBox="0 0 820 330" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#4a5568"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#148c7d"/></marker>
+  </defs>
+  <rect x="1" y="1" width="818" height="328" rx="14" fill="#f6f8fa" stroke="#d0d7de"/>
+  <!-- server -->
+  <rect x="290" y="22" width="240" height="78" rx="10" fill="#1e5aaa"/>
+  <text x="410" y="52" text-anchor="middle" font-size="17" font-weight="700" fill="#fff">cmr2-server.exe</text>
+  <text x="410" y="76" text-anchor="middle" font-size="13" fill="#dbe7ff">pokoje · gracze · hasła · gospodarz</text>
+  <!-- windows -->
+  <rect x="30" y="200" width="250" height="100" rx="10" fill="#fff" stroke="#d76e14" stroke-width="2"/>
+  <text x="155" y="226" text-anchor="middle" font-size="13" font-weight="700" fill="#d76e14">WINDOWS</text>
+  <text x="155" y="252" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2328">CMR2.exe</text>
+  <text x="155" y="278" text-anchor="middle" font-size="13" fill="#57606a">+ dinput.dll (rozszerzenie)</text>
+  <!-- macos -->
+  <rect x="540" y="200" width="250" height="100" rx="10" fill="#fff" stroke="#148c7d" stroke-width="2"/>
+  <text x="665" y="226" text-anchor="middle" font-size="13" font-weight="700" fill="#148c7d">macOS</text>
+  <text x="665" y="252" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2328">OpenCMR2</text>
+  <text x="665" y="278" text-anchor="middle" font-size="13" fill="#57606a">+ cmr2online-bridge (mostek)</text>
+  <!-- links to the server -->
+  <line x1="190" y1="196" x2="300" y2="104" stroke="#4a5568" stroke-width="2" marker-start="url(#a)" marker-end="url(#a)"/>
+  <line x1="630" y1="196" x2="520" y2="104" stroke="#4a5568" stroke-width="2" marker-start="url(#a)" marker-end="url(#a)"/>
+  <text x="200" y="138" text-anchor="end" font-size="12.5" fill="#57606a">UDP: pokoje, gracze,</text>
+  <text x="200" y="155" text-anchor="end" font-size="12.5" fill="#57606a">czat, międzyczasy, ustawienia</text>
+  <text x="620" y="138" font-size="12.5" fill="#57606a">UDP: pokoje, gracze,</text>
+  <text x="620" y="155" font-size="12.5" fill="#57606a">czat, międzyczasy, ustawienia</text>
+  <!-- direct -->
+  <line x1="286" y1="250" x2="534" y2="250" stroke="#148c7d" stroke-width="2.5" stroke-dasharray="7 5" marker-start="url(#g)" marker-end="url(#g)"/>
+  <text x="410" y="238" text-anchor="middle" font-size="13" font-weight="600" fill="#148c7d">stany aut — bezpośrednio</text>
+  <text x="410" y="272" text-anchor="middle" font-size="12" fill="#57606a">gdy routery pozwalają i jest szybciej</text>
+</svg>
