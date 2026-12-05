@@ -3,9 +3,10 @@ CMR2 Online for OpenCMR2 (macOS) - instructions
 (Polski: INSTRUKCJA.txt)
 
 Connects OpenCMR2 (the official one or the version with a lobby,
-github.com/prbartosh/cmr2) to a CMR2 Online server. The server's games show up in OpenCMR2's network game, and games hosted
-in OpenCMR2 are visible on the server - also to players of the original game on
-Windows (with the CMR2 Online updater). The game and its files are not changed.
+github.com/prbartosh/cmr2) to a CMR2 Online server. The server's games show up
+in OpenCMR2's network game, and games hosted in OpenCMR2 are visible on the
+server - also to players of the original game on Windows (with the CMR2 Online
+updater). The game and its files are not changed.
 
 Requirements: OpenCMR2 for macOS (started at least once), macOS 11 or later,
 the address of a CMR2 Online server.
