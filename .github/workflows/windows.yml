@@ -42,8 +42,22 @@ jobs:
         with:
           name: cmr2online-windows
           path: cmr2-online/dist/cmr2online-*.zip
-      - name: Release
+      # A package already published with this release is never replaced (moving a
+      # tag to fix the macOS package must not change servers already running).
+      - name: Already published?
+        id: published
         if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $names = gh release view "$env:GITHUB_REF_NAME" --repo "$env:GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>$null
+          $exists = [bool]($names -contains 'CMR2-Online-Windows.zip')
+          if ($exists) { Write-Output "CMR2-Online-Windows.zip is already in the release: keeping it" }
+          "exists=$($exists.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          exit 0
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v') && steps.published.outputs.exists != 'true'
         uses: softprops/action-gh-release@v2
         with:
           files: cmr2-online/dist/CMR2-Online-Windows.zip
