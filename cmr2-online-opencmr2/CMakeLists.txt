@@ -2,7 +2,8 @@ cmake_minimum_required(VERSION 3.21)
 project(cmr2-online-opencmr2 LANGUAGES C CXX)
 
 # CMR2 Online for OpenCMR2: the bridge that connects OpenCMR2 (official or
-# the lobby fork) to a CMR2 Online server, plus its macOS installer.
+# the version with a lobby, github.com/prbartosh/cmr2) to a CMR2 Online server,
+# plus its macOS installer.
 # Builds on macOS (the target), Linux and Windows (development and tests).
 
 set(CMAKE_CXX_STANDARD 17)

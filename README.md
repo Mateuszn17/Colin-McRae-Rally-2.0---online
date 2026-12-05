@@ -82,7 +82,8 @@ CMR2 Online pozwala grać przez internet bez VPN-ów i bez zmian w samej grze:
   nawzajem swoje adresy IP — można to wyłączyć (`direct=0`).
 - **OpenCMR2 na macOS** dostaje **mostek**: mały program w tle, który dla gry wygląda jak gra w sieci
   lokalnej (`peers` w `opencmr2.ini`), a z serwerem rozmawia jak rozszerzenie z Windows. Działa z
-  oficjalnym OpenCMR2 i z wersją z lobby; samej gry nie zmienia.
+  oficjalnym OpenCMR2 i z wersją dla macOS z lobby i kodami gier ([prbartosh/cmr2](https://github.com/prbartosh/cmr2)); samej gry
+  nie zmienia.
 
 ### Szybki start
 
@@ -154,7 +155,8 @@ network. CMR2 Online lets you play over the internet, with no VPN and no changes
   of one room then learn each other's IP addresses — this can be turned off (`direct=0`).
 - **OpenCMR2 on macOS** gets a **bridge**: a small background program that looks like a LAN game to
   OpenCMR2 (`peers` in `opencmr2.ini`) and talks to the server like the Windows extension. It works with
-  the official OpenCMR2 and with the lobby fork, and does not change the game.
+  the official OpenCMR2 and with the macOS version with a lobby and game codes
+  ([prbartosh/cmr2](https://github.com/prbartosh/cmr2)), and does not change the game.
 
 ### Quick start
 

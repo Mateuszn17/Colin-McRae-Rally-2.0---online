@@ -96,7 +96,7 @@ serwer go nie przechowuje:
 
 Nowe pola są na końcu wiadomości, a wersja protokołu się nie zmienia (1): `dinput.dll` ich nie
 potrzebuje i je pomija.
-Sprawdzone z prawdziwym OpenCMR2 dla Windows (wersja z lobby i oficjalna): dwie i trzy gry
+Sprawdzone z prawdziwym OpenCMR2 dla Windows (wersja z lobby, [prbartosh/cmr2](https://github.com/prbartosh/cmr2), i oficjalna): dwie i trzy gry
 zakładają / znajdują / dołączają przez mostki i ten serwer i jadą odcinek razem
 (`cmr2-online-opencmr2/tests/game_check.py`).
 

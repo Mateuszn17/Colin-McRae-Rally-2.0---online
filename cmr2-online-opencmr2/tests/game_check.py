@@ -2,7 +2,7 @@
 """Real OpenCMR2 games through CMR2 Online, without a screen.
 
 Two or more OpenCMR2 processes (the headless `stage_probe` of an OpenCMR2 build,
-official or the lobby fork) go through the game's own network menus: the first hosts,
+official or github.com/prbartosh/cmr2) go through the game's own network menus: the first hosts,
 the others search and join. Each game knows only its own bridge ([net] peers,
 LAN broadcast off), so they find and reach each other only through
 

@@ -2,8 +2,8 @@ CMR2 Online for OpenCMR2 (macOS) - instructions
 ===============================================
 (Polski: INSTRUKCJA.txt)
 
-Connects OpenCMR2 (the official one or the lobby version) to a CMR2 Online
-server. The server's games show up in OpenCMR2's network game, and games hosted
+Connects OpenCMR2 (the official one or the version with a lobby,
+github.com/prbartosh/cmr2) to a CMR2 Online server. The server's games show up in OpenCMR2's network game, and games hosted
 in OpenCMR2 are visible on the server - also to players of the original game on
 Windows (with the CMR2 Online updater). The game and its files are not changed.
 
@@ -43,6 +43,6 @@ Another server: run the installer again and type the new address.
 Uninstall: installer -> "Uninstall" (removes the bridge, the agent and the peers entry).
 
 Notes:
-- Game codes (lobby) keep working; the installer leaves the lobby /
-  relay settings alone.
+- Game codes (lobby) keep working; the installer leaves the lobby / relay
+  settings alone.
 - Set a password on your room and play with people you know.

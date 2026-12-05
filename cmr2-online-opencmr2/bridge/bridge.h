@@ -1,6 +1,6 @@
-// cmr2online-bridge: connects OpenCMR2 (the official one or the lobby fork,
-// on macOS, Linux or Windows) to a CMR2 Online server without changing the
-// game.
+// cmr2online-bridge: connects OpenCMR2 (the official one or the version with a
+// lobby, github.com/prbartosh/cmr2; on macOS, Linux or Windows) to a CMR2 Online
+// server without changing the game.
 //
 // The game finds network games at the addresses in [net] peers of
 // opencmr2.ini. The bridge listens there (127.0.0.1:28710) and speaks the
@@ -47,7 +47,7 @@ namespace bridge {
 struct Config {
     std::string server;        // CMR2 Online server: host[:port]
     uint16_t port = 28710;     // the bridge on 127.0.0.1 (the game's [net] peers); outside
-                               // OpenCMR2's 28620 and the lobby ports 28630-28694 of the lobby fork
+                               // OpenCMR2's 28620 and the lobby ports 28630-28694
     uint16_t gamePort = 28620; // the game's own UDP port ([net] port), to see it host
     uint32_t timeoutMs = 5000;
     bool verbose = false;      // log the game's connections and the traffic every 5 s

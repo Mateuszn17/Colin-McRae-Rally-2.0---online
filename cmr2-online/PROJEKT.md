@@ -151,7 +151,7 @@ M0 potwierdził, że gra nie woła na nim żadnej metody.
 ### 4.3 Serwer (`cmr2-server`)
 
 - Jeden proces, **jeden port UDP**, domyślnie **28700** (nie 28620 z OpenCMR2 ani
-  28630–28694 z lobby, żeby mogły działać obok siebie).
+  28630–28694 z lobby wersji [prbartosh/cmr2](https://github.com/prbartosh/cmr2), żeby mogły działać obok siebie).
 - Trzyma pokoje: opis sesji, hasło (przechowywane i porównywane tylko na serwerze),
   listę maszyn i graczy, kto jest hostem.
 - **Przekazuje** wiadomości między graczami pokoju (gwiazda: każdy klient ↔ serwer).
@@ -196,7 +196,7 @@ pełni serwer, a nie host gry.
 
 ### 4.5 OpenCMR2
 
-- Nowy tryb w `src/net` obok obecnego (LAN/ENet z hostem-graczem) i obok kodów gier:
+- Nowy tryb w `src/net` obok obecnego (LAN/ENet z hostem-graczem) i obok kodów gier (lobby):
   pozycja „Serwer CMR2” w menu połączeń, adres serwera w `[net]` pliku `opencmr2.ini`.
 - Wspólna biblioteka klienta z `cmr2net`, żeby protokół był w jednym miejscu.
 - **Gra mieszana (oryginał + OpenCMR2 w jednym pokoju):** możliwa, jeśli OpenCMR2 wysyła

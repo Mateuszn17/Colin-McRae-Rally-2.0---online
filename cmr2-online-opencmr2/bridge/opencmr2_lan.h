@@ -1,7 +1,7 @@
 // The LAN protocol of OpenCMR2 ("Internet / LAN (UDP)", src/net/net_session.cpp
 // in OpenCMR2), as the bridge speaks it. Written for this project from the
-// protocol description; the same in the official OpenCMR2 and in the lobby
-// fork (protocol 1).
+// protocol description; the same in the official OpenCMR2 and in the version
+// with a lobby, github.com/prbartosh/cmr2 (protocol 1).
 //
 // Search, raw UDP datagrams on the session port:
 //   query  "CMR2" 1 version nonce:u32 application:guid

@@ -1,7 +1,7 @@
 # Kod sieciowy OpenCMR2 (tylko testy)
 
 Pliki z [OpenCMR2](https://github.com/pablocpas/OpenCMR2) (autor: pablocpas i współtwórcy),
-commit `47667cb07964f0cbe1fdee46fbbfa26b8cb28e6e` (ten sam, z którego wychodzi wersja z lobby):
+commit `47667cb07964f0cbe1fdee46fbbfa26b8cb28e6e` (ten sam, na którym opiera się wersja z lobby, [prbartosh/cmr2](https://github.com/prbartosh/cmr2)):
 
 | Plik | W OpenCMR2 |
 | --- | --- |

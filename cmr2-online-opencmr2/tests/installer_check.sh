@@ -92,7 +92,7 @@ run() {
 dialogs() { grep -c . "$W/state/dialogs.log" >/dev/null; grep -F -- "$1" "$W/state/dialogs.log" >/dev/null; }
 peers() { grep -E '^[[:space:]]*peers[[:space:]]*=' "$GAME_INI"; }
 
-# ---- 1: Polish, lobby settings in opencmr2.ini --------------------------------------------
+# ---- 1: Polish, lobby settings in opencmr2.ini -------------------------------------------------
 echo "1. install (Polish), opencmr2.ini with peers and lobby"
 mkdir -p "$(dirname "$GAME_INI")"
 cat > "$GAME_INI" <<'EOF'

@@ -7,7 +7,7 @@
 #     to the CMR2 Online server only while OpenCMR2 uses the network,
 #   - adds the bridge (127.0.0.1:28710) to [net] peers in
 #     ~/Library/Application Support/OpenCMR2/opencmr2.ini, keeping everything
-#     else there (the lobby / relay settings included).
+#     else there (lobby / relay settings included).
 # The game itself and its files are not changed. "Uninstall" undoes all of it.
 set -u
 

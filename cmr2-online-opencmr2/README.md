@@ -2,7 +2,8 @@
 
 Dopięcie [OpenCMR2](https://github.com/pablocpas/OpenCMR2) do serwerów **CMR2 Online**
 (projekt `cmr2-online`: serwer dla Windows i rozszerzenie oryginalnej gry). Docelowo macOS;
-działa z oficjalnym OpenCMR2 i z wersją z lobby (`cmr2-main`), bez zmian w samej grze.
+działa z oficjalnym OpenCMR2 i z wersją dla macOS z lobby i kodami gier
+([prbartosh/cmr2](https://github.com/prbartosh/cmr2)), bez zmian w samej grze.
 
 Dzięki temu w jednym pokoju na serwerze mogą grać: oryginalna gra na Windows (z aktualizatorem
 CMR2 Online) i OpenCMR2 na Macu.
@@ -30,13 +31,13 @@ połączenia bezpośrednie z `cmr2-online` (`docs/wersja-1.0.md`); `[bridge] dir
 Wymaga serwera CMR2 Online **1.0** (pokoje „gospodarz sprawdza hasło” dla gier zakładanych w
 OpenCMR2).
 
-## Zgodność z wersją z lobby
+## Zgodność z wersją z lobby ([prbartosh/cmr2](https://github.com/prbartosh/cmr2))
 
 - ten sam protokół LAN (protokół 1) co w oficjalnym OpenCMR2 — sprawdzone w kodzie obu;
 - instalator zmienia w `opencmr2.ini` tylko `[net] peers` (dopisuje `127.0.0.1:28710`); ustawienia
   lobby, relay i grafiki zostają;
 - port mostka 28710 jest poza portami OpenCMR2 (28620) i lobby (28630–28694);
-- kody gier działają dalej; obie drogi (kod gry, serwer CMR2 Online) mogą być używane
+- kody gier (lobby) działają dalej; obie drogi (kod gry, serwer CMR2 Online) mogą być używane
   na zmianę.
 
 ## Katalogi
